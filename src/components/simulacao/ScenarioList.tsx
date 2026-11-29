@@ -7,8 +7,6 @@ import {
   Luggage,
   Pencil,
   Plus,
-  RefreshCw,
-  ShieldCheck,
   ShoppingBag,
   Trash2,
   Undo2,
@@ -30,7 +28,6 @@ export function ScenarioList({
   onEdit,
   onDelete,
   onRestore,
-  onRefreshTrack,
   onAddNew,
   verdictFor,
   feasibilityFor,
@@ -43,9 +40,7 @@ export function ScenarioList({
   onEdit: (sim: Simulation) => void;
   onDelete: (sim: Simulation) => Promise<void>;
   onRestore: (sim: Simulation) => Promise<void>;
-  onRefreshTrack?: (sim: Simulation) => Promise<void>;
   onAddNew?: () => void;
-  layout?: "list" | "grid";
   verdictFor: (sim: Simulation) => { label: string; tone: "cash" | "installment" | "neutral" } | null;
   feasibilityFor?: (sim: Simulation) => PurchaseFeasibility | null;
 }) {
@@ -155,21 +150,6 @@ export function ScenarioList({
                       </button>
 
                       <div className="flex shrink-0 items-center gap-0.5">
-                        {onRefreshTrack && (
-                          <button
-                            type="button"
-                            title="Rastrear preço"
-                            onClick={() => {
-                              setDropdownOpen(false);
-                              startTransition(async () => {
-                                await onRefreshTrack(sim);
-                              });
-                            }}
-                            className="rounded p-1.5 text-(--color-primary) hover:bg-black/5"
-                          >
-                            <RefreshCw size={12} />
-                          </button>
-                        )}
                         <button
                           type="button"
                           title="Editar"
@@ -275,17 +255,7 @@ export function ScenarioList({
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="truncate text-xs font-bold text-(--color-text-primary)">{sim.description}</p>
-                      {sim.bestOfferMeta && (
-                        <span
-                          title={`Menor preço auditado em ${sim.bestOfferMeta.storeOrProvider}`}
-                          className="inline-flex items-center gap-0.5 rounded-full bg-(--color-positive-soft) px-1.5 py-0.5 text-[10px] font-semibold text-(--color-positive)"
-                        >
-                          <ShieldCheck size={9} /> {sim.bestOfferMeta.storeOrProvider.split(" ")[0]}
-                        </span>
-                      )}
-                    </div>
+                    <p className="truncate text-xs font-bold text-(--color-text-primary)">{sim.description}</p>
                     <p className="mt-0.5 text-[11px] tabular-nums text-(--color-text-secondary)">
                       {sim.cashPriceCents ? `À vista ${formatCurrencyBRL(sim.cashPriceCents)} · ` : ""}
                       {sim.installments}× de {formatCurrencyBRL(sim.installmentAmountCents)}

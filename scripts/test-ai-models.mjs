@@ -34,11 +34,18 @@ for (const f of srcFiles) {
   );
 }
 
-// 3. Verifica que openai.ts e engine.ts usam resolveModelFor
+// 3. Verifica que openai.ts usa resolveModelFor
 const openaiSrc = fs.readFileSync(path.join(root, "src/lib/ai/openai.ts"), "utf8");
 assert.match(openaiSrc, /await resolveModelFor\(/);
 
-const engineSrc = fs.readFileSync(path.join(root, "src/lib/price-tracking/engine.ts"), "utf8");
-assert.match(engineSrc, /await resolveModelFor\(/);
+// 4. Mantém a integração do assistente financeiro com gastos estimados.
+const financialChatCode = fs.readFileSync(path.join(root, "src/lib/data/financial-chat.ts"), "utf8");
+assert.match(financialChatCode, /export async function askFinancialAssistant/);
+
+const estimatesCode = fs.readFileSync(path.join(root, "src/lib/data/estimates.ts"), "utf8");
+assert.match(estimatesCode, /export async function upsertEstimatedExpenseFromAssistant/);
+
+const globalDrawerCode = fs.readFileSync(path.join(root, "src/components/layout/GlobalAssistantDrawer.tsx"), "utf8");
+assert.match(globalDrawerCode, /Incluir como gasto estimado/);
 
 console.log("✓ IA auto-atualizável (resolveModelFor + zero modelos hardcoded fora de models.ts) validada com sucesso");

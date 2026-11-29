@@ -75,7 +75,7 @@ export function CashVsInstallmentSection({
       <Card className="flex gap-3 p-5">
         <Scale size={18} className="mt-0.5 shrink-0 text-(--color-text-tertiary)" />
         <p className="text-sm text-(--color-text-secondary)">
-          Informe o <b>preço à vista</b> {simulations.length > 1 ? "das simulações" : "desta simulação"} (menu ⋮ → Editar) para ver o impacto no seu dinheiro guardado e
+          Informe o <b>preço à vista</b> {simulations.length > 1 ? "das simulações" : "desta simulação"} (botão Editar cenário) para ver o impacto no seu dinheiro guardado e
           se compensa pagar à vista ou parcelar.
         </p>
       </Card>

@@ -248,3 +248,8 @@ Atualizado: 26/11/2026.
 - Arquivos: PivotTable.tsx, PivotViews.tsx, AnalisePageClient.tsx, lib/pivot-bookmarks.ts e lib/data/pivot-bookmarks.ts.
 - Lint/build passaram; schema rejeita entradas inválidas; gravação/leitura no Supabase conferida com fixture removida. Guia local next/dist/docs indisponível nesta instalação Next 15.5.25.
 - Commit 093143e no main do GitHub; produção Ready (dpl_DrS9USDvtigzUafBifz9feQiDf46), alias app-controle-gastos-swart.vercel.app confirmado. Navegador em PRD conferiu Banco, Views, formulário com título/descrição e Mês Atual selecionável referente a 11/2026 da página, e não ao mês calendário. Próximo passo: usuário testar seus bookmarks em PRD.
+
+## Etapa — Simulação manual e desativação do monitoramento (29/11/2026)
+- Simulação usa os valores informados no formulário para comparar à vista e parcelado. O assistente usa preços fornecidos pelo usuário.
+- O cron da Vercel, a rota de atualização e as consultas e alertas de preços foram removidos. O workflow do GitHub já estava removido no main.
+- Os registros e históricos existentes foram preservados. Nenhuma migração foi necessária.

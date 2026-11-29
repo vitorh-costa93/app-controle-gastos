@@ -18,13 +18,15 @@ export function NewSimulationForm({
   cdiAnnualPercent,
   percentOfCdi,
   embedded = false,
+  initialValues,
 }: {
   onCreated: (s: Simulation) => void;
   cdiAnnualPercent: number;
   percentOfCdi: number;
   embedded?: boolean;
+  initialValues?: SimulationFormValue;
 }) {
-  const [form, setForm] = useState<SimulationFormValue>(emptySimulationForm);
+  const [form, setForm] = useState<SimulationFormValue>(() => initialValues ?? emptySimulationForm());
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 

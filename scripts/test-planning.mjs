@@ -85,3 +85,8 @@ failed = false;
 stored.set(`planning:entry:${randomUUID()}`, { amountCents: 0 });
 await assert.rejects(api.getPlanning());
 console.log("✓ Falhas de leitura/gravação e registros inválidos permanecem explícitos");
+
+// Mantém a avaliação de viabilidade independente do rastreamento de preços.
+const feasibilityCode = readFileSync("src/lib/utils/best-purchase-date.ts", "utf8");
+assert.match(feasibilityCode, /export function computePurchaseFeasibility/);
+assert.match(feasibilityCode, /Viável à vista agora/);

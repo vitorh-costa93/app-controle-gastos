@@ -2,27 +2,26 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { Person, TravelTrackerConfig } from "@/types/db";
-import { CurrencyInput } from "@/components/ui/CurrencyInput";
+import type { Person } from "@/types/db";
 import { Sparkles } from "lucide-react";
-import { Simulation, MonthSummary, SimulationPriceAlert, SimulationPriceSnapshot } from "@/types/domain";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
+import { Simulation, MonthSummary } from "@/types/domain";
 import { buildScenarioComparison, calcSimulationInstallments } from "@/lib/domain/simulation";
 import { accumulateBalance } from "@/lib/domain/finance";
 import { StartingBalance } from "@/lib/data/settings";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
-import { Button } from "@/components/ui/Button";
 import { NewSimulationForm } from "./NewSimulationForm";
+import { SimulationAssistantDrawer } from "./SimulationAssistantDrawer";
+import type { AssistantFinancialContext, AssistantScenarioSuggestion } from "@/lib/data/simulation-chat";
+import { emptySimulationForm, type SimulationFormValue } from "./SimulationFormFields";
 import { ScenarioList } from "./ScenarioList";
 import { BaseCaixinhaYield } from "./BaseCaixinhaYield";
 import { BaseBudget, CashVsInstallmentSection, YieldParams, analyzeSimulation } from "./CashVsInstallmentSection";
-import { PriceTrackingSection, TravelPartOverride } from "./PriceTrackingSection";
-import { SimulationAssistantDrawer } from "./SimulationAssistantDrawer";
-import type { AssistantFinancialContext } from "@/lib/data/simulation-chat";
 import type { CdiRate } from "@/lib/data/cdi";
 import { deleteSimulation, restoreSimulation } from "@/lib/data/simulations";
-import { NotificationChannelsConfig, refreshSimulationPriceTracking } from "@/lib/data/price-tracking";
 import { SimulationEditModal } from "./SimulationEditModal";
 import { formatCurrencyBRL, formatMonthLabel } from "@/lib/utils/format";
 import { computePurchaseFeasibility } from "@/lib/utils/best-purchase-date";
@@ -32,9 +31,6 @@ import "./modern-simulation.css";
 export function SimulacaoPageClient({
   initialSimulations,
   initialArchived,
-  initialSnapshotsBySimId = {},
-  initialAlerts = [],
-  initialNotificationConfig = { browserPushEnabled: true, dropThresholdPercent: 4 },
   baseSummaries,
   horizon,
   startingBalance,
@@ -44,9 +40,6 @@ export function SimulacaoPageClient({
 }: {
   initialSimulations: Simulation[];
   initialArchived: Simulation[];
-  initialSnapshotsBySimId?: Record<string, SimulationPriceSnapshot[]>;
-  initialAlerts?: SimulationPriceAlert[];
-  initialNotificationConfig?: NotificationChannelsConfig;
   baseSummaries: MonthSummary[];
   horizon: { from: string; to: string };
   startingBalance: StartingBalance | null;
@@ -60,13 +53,11 @@ export function SimulacaoPageClient({
   const searchParams = useSearchParams();
   const [individualBalances, setIndividualBalances] = useState<Record<string, number>>({});
   const effectiveStartingBalance = personId ? { month: undefined, amountCents: individualBalances[personId] ?? 0 } : startingBalance;
-  const [showNewModal, setShowNewModal] = useState(false);
+  const [newSimulation, setNewSimulation] = useState<SimulationFormValue | null>(null);
   const [showAssistant, setShowAssistant] = useState(false);
-  const [travelOverrides, setTravelOverrides] = useState<Record<string, TravelPartOverride>>({});
+  const closeAssistant = useCallback(() => setShowAssistant(false), []);
   const [simulations, setSimulations] = useState(initialSimulations);
   const [archived, setArchived] = useState(initialArchived);
-  const [snapshotsBySimId, setSnapshotsBySimId] = useState<Record<string, SimulationPriceSnapshot[]>>(initialSnapshotsBySimId);
-  const [alerts, setAlerts] = useState<SimulationPriceAlert[]>(initialAlerts);
   const [editing, setEditing] = useState<Simulation | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
     initialSimulations[0]?.id ? [initialSimulations[0].id] : []
@@ -79,53 +70,12 @@ export function SimulacaoPageClient({
     () => accumulateBalance(baseSummaries, effectiveStartingBalance?.amountCents ?? 0, effectiveStartingBalance?.month),
     [baseSummaries, effectiveStartingBalance?.amountCents, effectiveStartingBalance?.month]
   );
-  const rawSelectedSimulations = useMemo(
+  const selectedSimulations = useMemo(
     () => simulations.filter((s) => selectedIds.includes(s.id)),
     [simulations, selectedIds]
   );
 
-  // Aplica os switches independentes de Hospedagem e Voo + aeroporto selecionado em viagens
-  const selectedSimulations = useMemo(() => {
-    const out: Simulation[] = [];
-    for (const sim of rawSelectedSimulations) {
-      const meta = sim.bestOfferMeta;
-      if (sim.category === "travel" && meta?.stayQuote) {
-        const rawCfg = (sim.trackerConfig ?? {}) as Partial<TravelTrackerConfig>;
-        const ov = travelOverrides[sim.id];
-        const includeStay = ov ? ov.includeStay : rawCfg.includeStay !== false;
-        const includeFlight = ov ? ov.includeFlight : rawCfg.includeFlight !== false;
-        if (!includeStay && !includeFlight) continue;
-
-        const flights = meta.flightQuotes ?? [];
-        const activeOrigin = ov?.originAirport || meta.selectedFlightOrigin || flights[0]?.originAirport;
-        const activeFlight = flights.find((f) => f.originAirport === activeOrigin) ?? flights[0];
-
-        const cashCents =
-          (includeStay ? meta.stayQuote.cashTotalCents : 0) +
-          (includeFlight && activeFlight ? activeFlight.cashTotalCents : 0);
-        const instTotalCents =
-          (includeStay ? meta.stayQuote.installmentTotalCents : 0) +
-          (includeFlight && activeFlight ? activeFlight.installmentTotalCents : 0);
-        const instCount = includeStay
-          ? meta.stayQuote.installments
-          : activeFlight?.installments ?? sim.installments;
-
-        out.push({
-          ...sim,
-          cashPriceCents: cashCents,
-          totalAmountCents: instTotalCents,
-          installments: Math.max(1, instCount),
-          installmentAmountCents: Math.round(instTotalCents / Math.max(1, instCount)),
-        });
-      } else {
-        out.push(sim);
-      }
-    }
-    return out;
-  }, [rawSelectedSimulations, travelOverrides]);
-
   const hasSelected = selectedSimulations.length > 0;
-  const hasRawSelected = rawSelectedSimulations.length > 0;
 
   const comparison = useMemo(() => {
     if (!hasSelected) return [];
@@ -208,28 +158,6 @@ export function SimulacaoPageClient({
     setSelectedIds((prev) => (prev.includes(sim.id) ? prev : [...prev, sim.id]));
   }
 
-  async function handleRefreshTrack(sim: Simulation) {
-    const res = await refreshSimulationPriceTracking(sim.id);
-    if (!res.ok) {
-      window.alert(res.error);
-      return;
-    }
-    setSimulations((prev) => prev.map((s) => (s.id === res.simulation.id ? res.simulation : s)));
-    if (res.snapshot) {
-      const snap = res.snapshot;
-      setSnapshotsBySimId((prev) => ({
-        ...prev,
-        [snap.simulationId]: [...(prev[snap.simulationId] ?? []), snap],
-      }));
-    }
-    if (res.alert) {
-      const al = res.alert;
-      setAlerts((prev) => [al, ...prev]);
-    }
-  }
-
-  // `aiState` / `aiSummary` removidos na UI direta (zero acordeões).
-
   const assistantContext = useMemo<AssistantFinancialContext>(() => {
     const personObj = people.find((p) => p.id === personId);
     const avgLeftover =
@@ -252,10 +180,16 @@ export function SimulacaoPageClient({
     };
   }, [people, personId, baseSummaries, effectiveStartingBalance?.amountCents, baseAccumulated, horizon.from, horizon.to, cdiAnnualPercent, simulations]);
 
-  function handleTravelOverrideChange(simId: string, patch: Partial<TravelPartOverride>) {
-    setTravelOverrides((prev) => {
-      const current = prev[simId] ?? { includeStay: true, includeFlight: true };
-      return { ...prev, [simId]: { ...current, ...patch } };
+  function reviewSuggestion(suggestion: AssistantScenarioSuggestion) {
+    setShowAssistant(false);
+    setNewSimulation({
+      ...emptySimulationForm(),
+      description: suggestion.title,
+      category: suggestion.category,
+      cashPriceCents: suggestion.estimatedCashCents,
+      useInstallments: suggestion.installments > 1 && suggestion.estimatedInstallmentTotalCents > 0,
+      installmentTotalCents: suggestion.estimatedInstallmentTotalCents,
+      installments: Math.max(2, suggestion.installments),
     });
   }
 
@@ -325,12 +259,10 @@ export function SimulacaoPageClient({
         <ScenarioList
           simulations={simulations}
           archived={archived}
-          layout="grid"
-          onAddNew={() => setShowNewModal(true)}
+          onAddNew={() => setNewSimulation(emptySimulationForm())}
           onEdit={setEditing}
           onDelete={handleDelete}
           onRestore={handleRestore}
-          onRefreshTrack={handleRefreshTrack}
           verdictFor={verdictFor}
           feasibilityFor={feasibilityFor}
           selectedIds={selectedIds}
@@ -338,44 +270,15 @@ export function SimulacaoPageClient({
         />
       </div>
 
-      {isModern && <div className="modern-simulation-layout">
+      <div className="modern-simulation-layout">
         <section className="modern-simulation-main" aria-label="Resultados da simulação">
-          {hasRawSelected ? (
-            <>
-              <PriceTrackingSection
-                simulations={rawSelectedSimulations}
-                snapshotsBySimId={snapshotsBySimId}
-                alerts={alerts}
-                notificationConfig={initialNotificationConfig}
-                travelOverrides={travelOverrides}
-                onTravelOverrideChange={handleTravelOverrideChange}
-                onSimulationUpdated={(updated) => setSimulations((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))}
-                onSnapshotAdded={(snap) =>
-                  setSnapshotsBySimId((prev) => ({
-                    ...prev,
-                    [snap.simulationId]: [...(prev[snap.simulationId] ?? []), snap],
-                  }))
-                }
-                onAlertAdded={(al) => setAlerts((prev) => [al, ...prev])}
-                onAlertDismissed={(alertId) =>
-                  setAlerts((prev) => prev.map((a) => (a.id === alertId ? { ...a, readAt: new Date().toISOString() } : a)))
-                }
-              />
-              {hasSelected ? (
-                <div className="modern-simulation-impact">
-                  <CashVsInstallmentSection
-                    simulations={selectedSimulations}
-                    params={yieldParams}
-                    base={base}
-                    monthlyComparison={paymentComparison}
-                  />
-                </div>
-              ) : (
-                <Card className="p-5 text-sm text-(--color-text-secondary)">
-                  Ligue pelo menos um componente acima (<b>Hospedagem</b> ou <b>Passagem Aérea</b>) para calcular o impacto financeiro.
-                </Card>
-              )}
-            </>
+          {hasSelected ? (
+            <CashVsInstallmentSection
+              simulations={selectedSimulations}
+              params={yieldParams}
+              base={base}
+              monthlyComparison={paymentComparison}
+            />
           ) : (
             <Card className="p-5">
               <h2 className="modern-simulation-title">Saldo acumulado projetado</h2>
@@ -384,18 +287,19 @@ export function SimulacaoPageClient({
             </Card>
           )}
         </section>
-      </div>}
+      </div>
 
-      {showNewModal && (
-        <Modal open onClose={() => setShowNewModal(false)} title="Nova simulação">
+      {newSimulation && (
+        <Modal open onClose={() => setNewSimulation(null)} title="Nova simulação">
           <NewSimulationForm
             embedded
+            initialValues={newSimulation}
             cdiAnnualPercent={cdiAnnualPercent}
             percentOfCdi={percentOfCdi}
             onCreated={(sim) => {
               setSimulations((prev) => [sim, ...prev]);
               setSelectedIds((prev) => (prev.includes(sim.id) ? prev : [...prev, sim.id]));
-              setShowNewModal(false);
+              setNewSimulation(null);
             }}
           />
         </Modal>
@@ -415,12 +319,9 @@ export function SimulacaoPageClient({
       )}
       <SimulationAssistantDrawer
         open={showAssistant}
-        onClose={() => setShowAssistant(false)}
+        onClose={closeAssistant}
         context={assistantContext}
-        onScenarioCreated={(sim) => {
-          setSimulations((prev) => [sim, ...prev]);
-          setSelectedIds((prev) => (prev.includes(sim.id) ? prev : [...prev, sim.id]));
-        }}
+        onReviewSuggestion={reviewSuggestion}
       />
     </div>
   );

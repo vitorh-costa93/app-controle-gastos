@@ -15,15 +15,9 @@ export interface AssistantChatMessage {
 export interface AssistantScenarioSuggestion {
   title: string;
   category: SimulationCategory;
-  description: string;
   estimatedCashCents: number;
   estimatedInstallmentTotalCents: number;
   installments: number;
-  destinationAirport?: string | null;
-  destinationLabel?: string | null;
-  accommodationName?: string | null;
-  outboundDate?: string | null;
-  returnDate?: string | null;
   summaryHint: string;
 }
 
@@ -56,29 +50,17 @@ const CHAT_RESPONSE_SCHEMA = {
         required: [
           "title",
           "category",
-          "description",
           "estimated_cash_brl",
           "estimated_installment_total_brl",
           "installments",
-          "destination_airport",
-          "destination_label",
-          "accommodation_name",
-          "outbound_date",
-          "return_date",
           "summary_hint",
         ],
         properties: {
           title: { type: "string" },
           category: { type: "string", enum: ["product", "travel"] },
-          description: { type: "string" },
           estimated_cash_brl: { type: "number" },
           estimated_installment_total_brl: { type: "number" },
           installments: { type: "integer" },
-          destination_airport: { type: ["string", "null"] },
-          destination_label: { type: ["string", "null"] },
-          accommodation_name: { type: ["string", "null"] },
-          outbound_date: { type: ["string", "null"] },
-          return_date: { type: ["string", "null"] },
           summary_hint: { type: "string" },
         },
       },
@@ -150,18 +132,6 @@ export async function askSimulationAssistant(
     const response = await openai.responses.create({
       model,
       reasoning: { effort: "low" },
-      tools: [
-        {
-          type: "web_search_preview",
-          search_context_size: "low",
-          user_location: {
-            type: "approximate",
-            country: "BR",
-            region: "SP",
-            city: "Araraquara",
-          },
-        },
-      ],
       instructions: `Você é o Assistente Financeiro e de Viagens pessoal do casal (Vitor e Jaqueline, moradores de Araraquara-SP) dentro do aplicativo MeuDinheiro.
 Responda em português do Brasil de forma objetiva, prática e usando OS DADOS REAIS do orçamento abaixo:
 - Visão atual: ${context.personLabel}
@@ -175,11 +145,11 @@ ${existingSummary || "(nenhuma simulação cadastrada)"}
 
 FORMATO E IMAGENS:
 - Use Markdown limpo (**negrito** bem fechado, listas com "-") sem asteriscos soltos ou quebrados.
-- Quando o usuário enviar imagens (prints de ofertas, resorts, passagens aéreas, produtos ou cotações), leia todos os preços, datas, condições de parcelamento, taxas e detalhes visíveis, compare com o orçamento real do casal e gere itens estruturados em "suggestions" sempre que fizer sentido permitir adicionar como cenário com 1 clique.
+- Quando o usuário enviar imagens (prints de ofertas, resorts, passagens aéreas, produtos ou cotações), leia todos os preços, datas, condições de parcelamento, taxas e detalhes visíveis, compare com o orçamento real do casal e gere itens estruturados em "suggestions" sempre que fizer sentido abrir um cenário para revisão.
 
 REGRAS PARA SUGESTÕES DE CENÁRIOS:
-- Se o usuário pedir opções de viagens, resorts, destinos ou produtos para comprar/comparar, busque na web opções reais com valores estimados atualizados e devolva de 2 a 4 itens estruturados no array "suggestions" para que o usuário possa clicar em "+ Adicionar à Simulação".
-- Para sugestões de viagem ("travel"), preencha sempre destination_airport (código IATA de 3 letras, ex.: "IOS", "REC", "NAT", "BPS", "FOR", "MCZ"), destination_label (ex.: "Ilhéus - BA (IOS)"), accommodation_name (nome exato do resort/hotel), outbound_date e return_date (YYYY-MM-DD compatíveis com a pergunta ou próximo feriado/mês mencionado).
+- Use exclusivamente os preços e as condições de pagamento informados pelo usuário no texto ou visíveis nas imagens enviadas. Se faltarem dados para um cenário, peça os valores necessários e retorne suggestions: [].
+- Para compra à vista, use 1 parcela e repita o valor à vista no total. Para compra parcelada, use a quantidade de parcelas indicada e o total parcelado indicado ou calculado a partir do valor de cada parcela.
 - Para perguntas puramente analíticas sobre o orçamento (onde não faz sentido criar novo cenário), retorne suggestions: [].`,
       input: conversationInput,
       text: {
@@ -213,36 +183,29 @@ REGRAS PARA SUGESTÕES DE CENÁRIOS:
       suggestions: Array<{
         title: string;
         category: SimulationCategory;
-        description: string;
         estimated_cash_brl: number;
         estimated_installment_total_brl: number;
         installments: number;
-        destination_airport: string | null;
-        destination_label: string | null;
-        accommodation_name: string | null;
-        outbound_date: string | null;
-        return_date: string | null;
         summary_hint: string;
       }>;
     };
 
-    const suggestions: AssistantScenarioSuggestion[] = (parsed.suggestions ?? []).map((s) => ({
-      title: s.title,
-      category: s.category,
-      description: s.description,
-      estimatedCashCents: Math.max(100, Math.round(s.estimated_cash_brl * 100)),
-      estimatedInstallmentTotalCents: Math.max(
-        100,
-        Math.round(Math.max(s.estimated_installment_total_brl, s.estimated_cash_brl) * 100)
-      ),
-      installments: Math.max(1, Math.min(12, s.installments || 10)),
-      destinationAirport: s.destination_airport,
-      destinationLabel: s.destination_label,
-      accommodationName: s.accommodation_name,
-      outboundDate: s.outbound_date,
-      returnDate: s.return_date,
-      summaryHint: s.summary_hint,
-    }));
+    const suggestions: AssistantScenarioSuggestion[] = (parsed.suggestions ?? [])
+      .filter(
+        (s) =>
+          s.estimated_cash_brl > 0 &&
+          s.estimated_installment_total_brl > 0 &&
+          Number.isInteger(s.installments) &&
+          s.installments >= 1
+      )
+      .map((s) => ({
+        title: s.title,
+        category: s.category,
+        estimatedCashCents: Math.round(s.estimated_cash_brl * 100),
+        estimatedInstallmentTotalCents: Math.round(s.estimated_installment_total_brl * 100),
+        installments: s.installments,
+        summaryHint: s.summary_hint,
+      }));
 
     return { ok: true, reply: parsed.reply, suggestions };
   } catch (err) {

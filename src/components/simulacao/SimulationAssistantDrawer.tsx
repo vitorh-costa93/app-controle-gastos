@@ -1,17 +1,14 @@
 "use client";
 
 import { ClipboardEvent, DragEvent, useEffect, useRef, useState, useTransition } from "react";
-import { Check, ImagePlus, Plane, Plus, Send, ShoppingBag, Sparkles, X } from "lucide-react";
+import { ImagePlus, Plane, Plus, Send, ShoppingBag, Sparkles, X } from "lucide-react";
 import {
   AssistantChatMessage,
   AssistantFinancialContext,
   AssistantScenarioSuggestion,
   askSimulationAssistant,
 } from "@/lib/data/simulation-chat";
-import { createSimulation } from "@/lib/data/simulations";
-import { buildDefaultProductTrackerConfig, buildDefaultTravelTrackerConfig } from "@/lib/price-tracking/catalog";
-import { Simulation } from "@/types/domain";
-import { formatCurrencyBRL, toISODate } from "@/lib/utils/format";
+import { formatCurrencyBRL } from "@/lib/utils/format";
 import { Button } from "@/components/ui/Button";
 import { ChatMarkdown } from "@/components/simulacao/ChatMarkdown";
 
@@ -63,8 +60,8 @@ async function compressImageFile(file: File): Promise<string> {
 }
 
 const QUICK_PROMPTS = [
-  "Me sugira resorts all inclusive em outros estados além de Alagoas que caibam no nosso orçamento.",
-  "Qual o impacto se comprarmos o PlayStation 5 e fizermos a viagem juntos?",
+  "Quanto do orçamento mensal posso reservar para uma viagem?",
+  "Qual o impacto se combinarmos as compras que já simulei?",
   "Em qual mês de 2027 nossa sobra acumulada fica mais folgada para viajar?",
 ];
 
@@ -72,12 +69,12 @@ export function SimulationAssistantDrawer({
   open,
   onClose,
   context,
-  onScenarioCreated,
+  onReviewSuggestion,
 }: {
   open: boolean;
   onClose: () => void;
   context: AssistantFinancialContext;
-  onScenarioCreated: (sim: Simulation) => void;
+  onReviewSuggestion: (suggestion: AssistantScenarioSuggestion) => void;
 }) {
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [input, setInput] = useState("");
@@ -85,8 +82,6 @@ export function SimulationAssistantDrawer({
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSending, startSending] = useTransition();
-  const [addingKey, setAddingKey] = useState<string | null>(null);
-  const [addedKeys, setAddedKeys] = useState<Record<string, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -199,52 +194,6 @@ export function SimulationAssistantDrawer({
     });
   }
 
-  async function handleAddSuggestion(key: string, s: AssistantScenarioSuggestion) {
-    setAddingKey(key);
-    setError(null);
-    try {
-      const today = toISODate(new Date());
-      const startDate = s.outboundDate && /^\d{4}-\d{2}-\d{2}$/.test(s.outboundDate) ? s.outboundDate : today;
-      const isTravel = s.category === "travel";
-      const trackerConfig = isTravel
-        ? {
-            ...buildDefaultTravelTrackerConfig(s.accommodationName || s.description, startDate),
-            destinationAirport: s.destinationAirport || "MCZ",
-            destinationLabel: s.destinationLabel || s.destinationAirport || "Destino",
-            accommodationName: s.accommodationName || s.title,
-            outboundDate: s.outboundDate || startDate,
-            returnDate:
-              s.returnDate && s.returnDate > (s.outboundDate || startDate)
-                ? s.returnDate
-                : buildDefaultTravelTrackerConfig(s.title, startDate).returnDate,
-            sameDatesForFlight: true,
-            includeStay: true,
-            includeFlight: true,
-          }
-        : buildDefaultProductTrackerConfig(s.description || s.title);
-
-      const created = await createSimulation({
-        description: s.title,
-        category: s.category,
-        autoTrack: true,
-        cashPriceCents: s.estimatedCashCents,
-        totalAmountCents: s.estimatedInstallmentTotalCents,
-        installments: s.installments,
-        startDate: today,
-        trackerConfig,
-      });
-
-      if (!created.ok) {
-        setError(created.error);
-        return;
-      }
-      setAddedKeys((prev) => ({ ...prev, [key]: true }));
-      onScenarioCreated(created.data);
-    } finally {
-      setAddingKey(null);
-    }
-  }
-
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-[1px]" onClick={onClose}>
       <div
@@ -286,9 +235,7 @@ export function SimulationAssistantDrawer({
           {messages.length === 0 && (
             <div className="space-y-3">
               <div className="rounded-(--radius-lg) border border-(--color-border) bg-(--color-surface) p-3.5 text-xs leading-relaxed text-(--color-text-secondary)">
-                Estou conectado aos seus dados reais e às simulações ativas. Pergunte qualquer coisa ou peça sugestões
-                (ex.: resorts em outros estados ou produtos) — você pode adicionar qualquer opção como cenário com 1
-                clique.
+                Consulte seu orçamento ou envie uma oferta para avaliar os valores e revisar o cenário antes de salvar.
               </div>
               <div className="space-y-1.5">
                 <p className="text-[11px] font-semibold text-(--color-text-tertiary)">Sugestões rápidas:</p>
@@ -341,8 +288,6 @@ export function SimulationAssistantDrawer({
                 <div className="w-full space-y-2">
                   {m.suggestions.map((s, sIdx) => {
                     const key = `${idx}-${sIdx}`;
-                    const isAdded = Boolean(addedKeys[key]);
-                    const isAdding = addingKey === key;
                     return (
                       <div
                         key={key}
@@ -366,21 +311,10 @@ export function SimulationAssistantDrawer({
                         <Button
                           type="button"
                           size="sm"
-                          onClick={() => handleAddSuggestion(key, s)}
-                          disabled={isAdded || isAdding}
+                          onClick={() => onReviewSuggestion(s)}
                           className="shrink-0 gap-1 px-2.5 text-[11px]"
                         >
-                          {isAdded ? (
-                            <>
-                              <Check size={12} /> Adicionado!
-                            </>
-                          ) : isAdding ? (
-                            "Criando..."
-                          ) : (
-                            <>
-                              <Plus size={12} /> Simular
-                            </>
-                          )}
+                          <Plus size={12} /> Revisar cenário
                         </Button>
                       </div>
                     );
@@ -392,7 +326,7 @@ export function SimulationAssistantDrawer({
 
           {isSending && (
             <div className="rounded-2xl rounded-bl-xs border border-(--color-border) bg-(--color-surface) px-3.5 py-2.5 text-xs text-(--color-text-secondary)">
-              Consultando seu orçamento e buscando opções na web...
+              Analisando seu orçamento...
             </div>
           )}
 
@@ -460,7 +394,7 @@ export function SimulationAssistantDrawer({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onPaste={handlePaste}
-            placeholder="Pergunte, cole um print (Ctrl+V) ou peça sugestões..."
+            placeholder="Pergunte sobre o orçamento ou cole uma oferta (Ctrl+V)..."
             disabled={isSending}
             className="h-9 flex-1 rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 text-xs outline-none focus:border-(--color-primary)"
           />

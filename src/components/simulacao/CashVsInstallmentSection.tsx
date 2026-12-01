@@ -9,6 +9,8 @@ import {
   Legend,
   Line,
   LineChart,
+  ReferenceArea,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -59,7 +61,6 @@ export function CashVsInstallmentSection({
   simulations,
   params,
   base,
-  monthlyComparison = [],
 }: {
   simulations: Simulation[];
   params: YieldParams;
@@ -100,10 +101,11 @@ export function CashVsInstallmentSection({
       <HeadlineCard simulation={combined} count={simulations.length} input={input} result={result} startMonth={startMonth} />
       <ImpactCard
         simulation={combined}
+        simulations={simulations}
         input={input}
         result={result}
         startMonth={startMonth}
-        monthlyComparison={monthlyComparison}
+        baseSummaries={base.summaries}
       />
     </>
   );
@@ -238,40 +240,260 @@ function balanceAlerts(input: CashVsInstallmentInput, result: CashVsInstallmentR
   return out;
 }
 
+interface TimelineRow {
+  label: string;
+  referenceMonth: string;
+  none: number;
+  cash: number;
+  installment?: number;
+  prevNone: number;
+  prevCash: number;
+  prevInstallment?: number;
+  monthlyNone: number;
+  monthlyCash: number;
+  monthlyInstallment?: number;
+  baseIncomeCents: number | null;
+  baseExpenseCents: number | null;
+  baseLeftoverCents: number;
+  cashOutflowCents: number;
+  installmentOutflowCents: number;
+  markers: string[];
+}
+
+function shortScenarioName(name: string): string {
+  const trimmed = name.trim();
+  return trimmed.length > 16 ? `${trimmed.slice(0, 15)}…` : trimmed;
+}
+
+function ScenarioTooltip({
+  active,
+  payload,
+  mode,
+  installments,
+  hasInstallment,
+}: {
+  active?: boolean;
+  payload?: readonly { payload?: TimelineRow }[];
+  mode: "accumulated" | "monthly";
+  installments: number;
+  hasInstallment: boolean;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const row = payload[0]?.payload;
+  if (!row) return null;
+
+  const hasBaseBreakdown = row.baseIncomeCents !== null && row.baseExpenseCents !== null;
+
+  const entries: {
+    key: string;
+    label: string;
+    color: string;
+    mainValueCents: number;
+    prevBalanceCents?: number;
+    outflowCents: number;
+    leftoverCents: number;
+  }[] = [
+    {
+      key: "none",
+      label: "Não comprar",
+      color: COLORS.none,
+      mainValueCents: mode === "accumulated" ? row.none : row.monthlyNone,
+      prevBalanceCents: row.prevNone,
+      outflowCents: 0,
+      leftoverCents: row.monthlyNone,
+    },
+    {
+      key: "cash",
+      label: "À vista",
+      color: COLORS.cash,
+      mainValueCents: mode === "accumulated" ? row.cash : row.monthlyCash,
+      prevBalanceCents: row.prevCash,
+      outflowCents: row.cashOutflowCents,
+      leftoverCents: row.monthlyCash,
+    },
+  ];
+
+  if (hasInstallment && row.installment !== undefined && row.monthlyInstallment !== undefined) {
+    entries.push({
+      key: "installment",
+      label: `Parcelado ${installments}×`,
+      color: COLORS.installment,
+      mainValueCents: mode === "accumulated" ? row.installment : row.monthlyInstallment,
+      prevBalanceCents: row.prevInstallment,
+      outflowCents: row.installmentOutflowCents,
+      leftoverCents: row.monthlyInstallment,
+    });
+  }
+
+  return (
+    <div className="max-w-[330px] rounded-xl border border-(--color-border) bg-(--color-surface) p-3 text-xs shadow-lg">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-(--color-border) pb-1.5">
+        <span className="font-semibold text-(--color-text-primary)">{formatMonthLabel(row.referenceMonth)}</span>
+        {row.markers.length > 0 && (
+          <span className="rounded-full bg-(--color-primary-soft) px-2 py-0.5 text-[10px] font-semibold text-(--color-primary)">
+            {row.markers.join(" · ")}
+          </span>
+        )}
+      </div>
+      <div className="mt-2 space-y-2">
+        {entries.map((entry) => {
+          const totalOutCents =
+            row.baseExpenseCents !== null ? row.baseExpenseCents + entry.outflowCents : null;
+          return (
+            <div key={entry.key} className="space-y-0.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-1.5 font-semibold text-(--color-text-primary)">
+                  <i className="inline-block h-2 w-2 rounded-full" style={{ background: entry.color }} />
+                  {entry.label}
+                </span>
+                <span className="font-bold tabular-nums text-(--color-text-primary)">
+                  {mode === "accumulated" ? "Saldo: " : "Sobra: "}
+                  {money(entry.mainValueCents)}
+                </span>
+              </div>
+              <div className="pl-3.5 text-[11px] leading-snug text-(--color-text-secondary) tabular-nums">
+                {hasBaseBreakdown && row.baseIncomeCents !== null && totalOutCents !== null ? (
+                  <div>
+                    Entra: {money(row.baseIncomeCents)} · Sai: {money(totalOutCents)}
+                    {entry.outflowCents > 0 && (
+                      <span className="text-(--color-text-tertiary)"> ({money(entry.outflowCents)} compra)</span>
+                    )}
+                    {" · "}Sobra:{" "}
+                    <strong className={entry.leftoverCents < 0 ? "text-(--color-negative)" : "text-(--color-text-primary)"}>
+                      {money(entry.leftoverCents)}
+                    </strong>
+                  </div>
+                ) : (
+                  <div>
+                    Base (média): {money(row.baseLeftoverCents)}
+                    {entry.outflowCents > 0 && ` · Compra: -${money(entry.outflowCents)}`}
+                    {" · "}Sobra:{" "}
+                    <strong className={entry.leftoverCents < 0 ? "text-(--color-negative)" : "text-(--color-text-primary)"}>
+                      {money(entry.leftoverCents)}
+                    </strong>
+                  </div>
+                )}
+                {mode === "accumulated" && entry.prevBalanceCents !== undefined && (
+                  <div className="text-[10px] text-(--color-text-tertiary)">
+                    Saldo mês anterior: {money(entry.prevBalanceCents)}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** Os cenários (não comprar, à vista, parcelado) e o gráfico com alternador Saldo acumulado × Dinheiro guardado por mês. */
 function ImpactCard({
   simulation,
+  simulations,
   input,
   result,
   startMonth,
-  monthlyComparison,
+  baseSummaries,
 }: {
   simulation: Simulation;
+  simulations: Simulation[];
   input: CashVsInstallmentInput;
   result: CashVsInstallmentResult;
   startMonth: string;
-  monthlyComparison: MonthlyLeftoverComparisonPoint[];
+  baseSummaries: MonthSummary[];
 }) {
   const [chartMode, setChartMode] = useState<"accumulated" | "monthly">("accumulated");
   const inst = result.installment;
   const last = result.monthsHorizon;
-  const monthLabel = (i: number) => formatMonthShortWithYear(addMonths(startMonth, i));
-  const data = result.none.balanceSeriesCents.map((_, i) => ({
-    label: monthLabel(i),
-    none: result.none.balanceSeriesCents[i],
-    cash: result.cash.balanceSeriesCents[i],
-    installment: inst?.scenario.balanceSeriesCents[i],
-  }));
 
-  const monthlyData = useMemo(
-    () =>
-      monthlyComparison.map((m) => ({
-        label: formatMonthShortWithYear(m.referenceMonth),
-        semCompra: m.leftoverWithoutCents,
-        comCompra: m.leftoverWithCents,
-      })),
-    [monthlyComparison]
-  );
+  const { timelineRows, scenarioWindows, referenceMarkers } = useMemo(() => {
+    const summaryByMonth = new Map(baseSummaries.map((s) => [s.referenceMonth, s]));
+    const multi = simulations.length > 1;
+    const windows = simulations.map((s) => {
+      const sStart = s.startDate.slice(0, 7);
+      const sEnd = s.installments > 1 ? addMonths(sStart, s.installments) : sStart;
+      return {
+        id: s.id,
+        name: s.description,
+        shortName: shortScenarioName(s.description),
+        startMonth: sStart,
+        endMonth: sEnd,
+        startLabel: formatMonthShortWithYear(sStart),
+        endLabel: formatMonthShortWithYear(sEnd),
+        isMultiMonth: sEnd > sStart,
+      };
+    });
+
+    const markerMap = new Map<string, string[]>();
+    const addMarker = (ym: string, text: string) => {
+      const list = markerMap.get(ym) ?? [];
+      if (!list.includes(text)) list.push(text);
+      markerMap.set(ym, list);
+    };
+
+    for (const w of windows) {
+      if (w.isMultiMonth) {
+        addMarker(w.startMonth, multi ? `Início: ${w.shortName}` : "Início");
+        addMarker(w.endMonth, multi ? `Fim: ${w.shortName}` : "Fim");
+      } else {
+        addMarker(w.startMonth, multi ? `Compra: ${w.shortName}` : "Compra");
+      }
+    }
+
+    const rows: TimelineRow[] = result.none.balanceSeriesCents.map((_, i) => {
+      const refMonth = addMonths(startMonth, i);
+      const label = formatMonthShortWithYear(refMonth);
+      const summary = summaryByMonth.get(refMonth);
+      const baseLeftoverCents = result.leftoversCents[i] ?? 0;
+
+      const cashOutflowCents = input.cashOutflowsCents
+        ? Math.round(input.cashOutflowsCents[i] ?? 0)
+        : i === 0
+          ? input.cashPriceCents
+          : 0;
+      const installmentOutflowCents = inst
+        ? input.installmentOutflowsCents
+          ? Math.round(input.installmentOutflowsCents[i] ?? 0)
+          : i >= 1 && i <= input.installments
+            ? Math.round(input.installmentTotalCents / input.installments)
+            : 0
+        : 0;
+
+      return {
+        label,
+        referenceMonth: refMonth,
+        none: result.none.balanceSeriesCents[i],
+        cash: result.cash.balanceSeriesCents[i],
+        installment: inst?.scenario.balanceSeriesCents[i],
+        prevNone: i === 0 ? input.openingBalanceCents : result.none.balanceSeriesCents[i - 1],
+        prevCash: i === 0 ? input.openingBalanceCents : result.cash.balanceSeriesCents[i - 1],
+        prevInstallment: inst
+          ? i === 0
+            ? input.openingBalanceCents
+            : inst.scenario.balanceSeriesCents[i - 1]
+          : undefined,
+        monthlyNone: baseLeftoverCents,
+        monthlyCash: baseLeftoverCents - cashOutflowCents,
+        monthlyInstallment: inst ? baseLeftoverCents - installmentOutflowCents : undefined,
+        baseIncomeCents: summary?.incomeCents ?? null,
+        baseExpenseCents: summary?.expenseCents ?? null,
+        baseLeftoverCents,
+        cashOutflowCents,
+        installmentOutflowCents,
+        markers: markerMap.get(refMonth) ?? [],
+      };
+    });
+
+    const markers = rows
+      .filter((r) => r.markers.length > 0)
+      .map((r) => ({
+        label: r.label,
+        text: r.markers.join(" · "),
+      }));
+
+    return { timelineRows: rows, scenarioWindows: windows, referenceMarkers: markers };
+  }, [baseSummaries, simulations, result, startMonth, input, inst]);
 
   return (
     <Card className="overflow-hidden p-0">
@@ -346,9 +568,8 @@ function ImpactCard({
               <button
                 type="button"
                 onClick={() => setChartMode("monthly")}
-                disabled={monthlyData.length === 0}
                 className={cn(
-                  "rounded-[calc(var(--radius-md)-2px)] px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-40",
+                  "rounded-[calc(var(--radius-md)-2px)] px-2.5 py-1 text-[11px] font-semibold transition-colors",
                   chartMode === "monthly"
                     ? "bg-(--color-surface) text-(--color-text-primary) shadow-xs"
                     : "text-(--color-text-tertiary) hover:text-(--color-text-primary)"
@@ -359,18 +580,33 @@ function ImpactCard({
             </div>
           </div>
 
+          {scenarioWindows.length > 0 && (
+            <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+              {scenarioWindows.map((w) => (
+                <span
+                  key={w.id}
+                  className="inline-flex items-center gap-1 rounded-full border border-(--color-border) bg-black/[0.02] px-2.5 py-0.5 text-(--color-text-secondary)"
+                >
+                  <strong className="font-semibold text-(--color-text-primary)">{w.name}</strong>
+                  <span>·</span>
+                  <span>{w.isMultiMonth ? `${w.startLabel} → ${w.endLabel}` : `Compra em ${w.startLabel}`}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
           <div
             className="h-64 min-w-0 w-full"
             role="img"
             aria-label={
               chartMode === "accumulated"
                 ? "Saldo acumulado em cada cenário ao longo dos meses"
-                : "Dinheiro guardado por mês sem compra versus com compra"
+                : "Dinheiro guardado por mês entre Não comprar, À vista e Parcelado"
             }
           >
             <ResponsiveContainer width="100%" height="100%">
               {chartMode === "accumulated" ? (
-                <LineChart data={data} margin={{ top: 8, right: 22, left: 4, bottom: 0 }}>
+                <LineChart data={timelineRows} margin={{ top: 22, right: 24, left: 4, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke="var(--color-border)" />
                   <XAxis
                     dataKey="label"
@@ -381,9 +617,42 @@ function ImpactCard({
                     padding={{ left: 10, right: 14 }}
                   />
                   <YAxis axisLine={false} tickLine={false} tick={axisTick} width={74} tickFormatter={(v) => formatCurrencyBRL(Number(v)).replace(",00", "")} />
+                  {scenarioWindows
+                    .filter((w) => w.isMultiMonth)
+                    .map((w) => (
+                      <ReferenceArea
+                        key={`area-${w.id}`}
+                        x1={w.startLabel}
+                        x2={w.endLabel}
+                        fill="var(--color-primary)"
+                        fillOpacity={0.045}
+                        ifOverflow="extendDomain"
+                      />
+                    ))}
+                  {referenceMarkers.map((m) => (
+                    <ReferenceLine
+                      key={`line-${m.label}`}
+                      x={m.label}
+                      stroke="var(--color-text-tertiary)"
+                      strokeDasharray="4 3"
+                      strokeOpacity={0.7}
+                      label={{
+                        value: m.text,
+                        position: "top",
+                        fill: "var(--color-text-secondary)",
+                        fontSize: 10,
+                        fontWeight: 600,
+                      }}
+                    />
+                  ))}
                   <Tooltip
-                    formatter={(v) => formatCurrencyBRL(Number(v))}
-                    contentStyle={{ borderRadius: 12, border: "1px solid var(--color-border)", fontSize: 12 }}
+                    content={
+                      <ScenarioTooltip
+                        mode="accumulated"
+                        installments={simulation.installments}
+                        hasInstallment={Boolean(inst)}
+                      />
+                    }
                   />
                   <Legend iconType="circle" iconSize={8} formatter={(v) => <span className="text-xs text-(--color-text-secondary)">{v}</span>} />
                   <Line type="monotone" dataKey="none" name="Não comprar" stroke={COLORS.none} strokeWidth={2} strokeDasharray="5 4" dot={false} />
@@ -391,7 +660,7 @@ function ImpactCard({
                   {inst && <Line type="monotone" dataKey="installment" name="Parcelado" stroke={COLORS.installment} strokeWidth={2.5} dot={false} />}
                 </LineChart>
               ) : (
-                <BarChart data={monthlyData} margin={{ top: 8, right: 22, left: 4, bottom: 0 }}>
+                <BarChart data={timelineRows} margin={{ top: 22, right: 24, left: 4, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke="var(--color-border)" />
                   <XAxis
                     dataKey="label"
@@ -402,13 +671,48 @@ function ImpactCard({
                     padding={{ left: 10, right: 14 }}
                   />
                   <YAxis axisLine={false} tickLine={false} tick={axisTick} width={74} tickFormatter={(v) => formatCurrencyBRL(Number(v)).replace(",00", "")} />
+                  <ReferenceLine y={0} stroke="var(--color-border)" />
+                  {scenarioWindows
+                    .filter((w) => w.isMultiMonth)
+                    .map((w) => (
+                      <ReferenceArea
+                        key={`area-m-${w.id}`}
+                        x1={w.startLabel}
+                        x2={w.endLabel}
+                        fill="var(--color-primary)"
+                        fillOpacity={0.045}
+                        ifOverflow="extendDomain"
+                      />
+                    ))}
+                  {referenceMarkers.map((m) => (
+                    <ReferenceLine
+                      key={`line-m-${m.label}`}
+                      x={m.label}
+                      stroke="var(--color-text-tertiary)"
+                      strokeDasharray="4 3"
+                      strokeOpacity={0.7}
+                      label={{
+                        value: m.text,
+                        position: "top",
+                        fill: "var(--color-text-secondary)",
+                        fontSize: 10,
+                        fontWeight: 600,
+                      }}
+                    />
+                  ))}
                   <Tooltip
-                    formatter={(v) => formatCurrencyBRL(Number(v))}
-                    contentStyle={{ borderRadius: 12, border: "1px solid var(--color-border)", fontSize: 12 }}
+                    content={
+                      <ScenarioTooltip
+                        mode="monthly"
+                        installments={simulation.installments}
+                        hasInstallment={Boolean(inst)}
+                      />
+                    }
                   />
                   <Legend iconType="circle" iconSize={8} formatter={(v) => <span className="text-xs text-(--color-text-secondary)">{v}</span>} />
-                  <Bar dataKey="semCompra" name="Sem compra (sobra/mês)" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="comCompra" name="Com compra (sobra/mês)" fill="#ef4444" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="monthlyNone" name="Não comprar" fill={COLORS.none} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="monthlyCash" name="À vista" fill={COLORS.cash} radius={[4, 4, 0, 0]} />
+                  {inst && <Bar dataKey="monthlyInstallment" name="Parcelado" fill={COLORS.installment} radius={[4, 4, 0, 0]} />}
                 </BarChart>
               )}
             </ResponsiveContainer>

@@ -88,11 +88,20 @@ export interface MonthlyOccurrence {
   installmentGroupId?: string | null;
 }
 
+export interface PersonMonthSummary {
+  personId: string;
+  personName: string;
+  incomeCents: number;
+  expenseCents: number;
+  leftoverCents: number;
+}
+
 export interface MonthSummary {
   referenceMonth: string;
   incomeCents: number;
   expenseCents: number;
   leftoverCents: number;
+  byPerson?: PersonMonthSummary[];
 }
 
 export interface Simulation {

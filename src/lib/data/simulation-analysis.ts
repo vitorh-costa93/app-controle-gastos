@@ -43,6 +43,7 @@ export async function getBaseMonthSummaries(
   // Até dia 15: o mês seguinte usa gastos estimados ("simulation"); após dia 15, segue o real da Análise ("analysis").
   const estimatesByMonth = await getEstimatedExpenseOccurrences(months, dayOfMonth > 15 ? "analysis" : "simulation", transactions);
 
+  const activePeople = personId ? people.filter((p) => p.id === personId) : people;
   const map = new Map<string, MonthSummary>();
   for (const month of months) {
     const occurrences = buildSimulationMonthOccurrences({
@@ -55,7 +56,19 @@ export async function getBaseMonthSummaries(
       estimatedSalaryPersonId: estimatedSalary.personId,
       estimateOccurrences: estimatesByMonth.get(month),
     });
-    map.set(month, summarizeMonth(month, personId ? occurrences.filter((o) => o.personId === personId) : occurrences));
+    const scoped = personId ? occurrences.filter((o) => o.personId === personId) : occurrences;
+    const summary = summarizeMonth(month, scoped);
+    summary.byPerson = activePeople.map((person) => {
+      const pSummary = summarizeMonth(month, scoped.filter((o) => o.personId === person.id));
+      return {
+        personId: person.id,
+        personName: person.name,
+        incomeCents: pSummary.incomeCents,
+        expenseCents: pSummary.expenseCents,
+        leftoverCents: pSummary.leftoverCents,
+      };
+    });
+    map.set(month, summary);
   }
   return map;
 }

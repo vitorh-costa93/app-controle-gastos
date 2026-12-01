@@ -16,7 +16,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { MonthSummary, Simulation } from "@/types/domain";
+import { MonthSummary, PersonMonthSummary, Simulation } from "@/types/domain";
 import { Card } from "@/components/ui/Card";
 import {
   CashVsInstallmentInput,
@@ -246,14 +246,10 @@ interface TimelineRow {
   none: number;
   cash: number;
   installment?: number;
-  prevNone: number;
-  prevCash: number;
-  prevInstallment?: number;
   monthlyNone: number;
   monthlyCash: number;
   monthlyInstallment?: number;
-  baseIncomeCents: number | null;
-  baseExpenseCents: number | null;
+  byPerson: PersonMonthSummary[];
   baseLeftoverCents: number;
   cashOutflowCents: number;
   installmentOutflowCents: number;
@@ -282,34 +278,26 @@ function ScenarioTooltip({
   const row = payload[0]?.payload;
   if (!row) return null;
 
-  const hasBaseBreakdown = row.baseIncomeCents !== null && row.baseExpenseCents !== null;
-
   const entries: {
     key: string;
     label: string;
     color: string;
     mainValueCents: number;
-    prevBalanceCents?: number;
     outflowCents: number;
-    leftoverCents: number;
   }[] = [
     {
       key: "none",
       label: "Não comprar",
       color: COLORS.none,
       mainValueCents: mode === "accumulated" ? row.none : row.monthlyNone,
-      prevBalanceCents: row.prevNone,
       outflowCents: 0,
-      leftoverCents: row.monthlyNone,
     },
     {
       key: "cash",
       label: "À vista",
       color: COLORS.cash,
       mainValueCents: mode === "accumulated" ? row.cash : row.monthlyCash,
-      prevBalanceCents: row.prevCash,
       outflowCents: row.cashOutflowCents,
-      leftoverCents: row.monthlyCash,
     },
   ];
 
@@ -319,14 +307,12 @@ function ScenarioTooltip({
       label: `Parcelado ${installments}×`,
       color: COLORS.installment,
       mainValueCents: mode === "accumulated" ? row.installment : row.monthlyInstallment,
-      prevBalanceCents: row.prevInstallment,
       outflowCents: row.installmentOutflowCents,
-      leftoverCents: row.monthlyInstallment,
     });
   }
 
   return (
-    <div className="max-w-[330px] rounded-xl border border-(--color-border) bg-(--color-surface) p-3 text-xs shadow-lg">
+    <div className="max-w-[300px] rounded-xl border border-(--color-border) bg-(--color-surface) p-3 text-xs shadow-lg">
       <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-(--color-border) pb-1.5">
         <span className="font-semibold text-(--color-text-primary)">{formatMonthLabel(row.referenceMonth)}</span>
         {row.markers.length > 0 && (
@@ -335,53 +321,44 @@ function ScenarioTooltip({
           </span>
         )}
       </div>
-      <div className="mt-2 space-y-2">
-        {entries.map((entry) => {
-          const totalOutCents =
-            row.baseExpenseCents !== null ? row.baseExpenseCents + entry.outflowCents : null;
-          return (
-            <div key={entry.key} className="space-y-0.5">
-              <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-1.5 font-semibold text-(--color-text-primary)">
-                  <i className="inline-block h-2 w-2 rounded-full" style={{ background: entry.color }} />
-                  {entry.label}
-                </span>
-                <span className="font-bold tabular-nums text-(--color-text-primary)">
-                  {mode === "accumulated" ? "Saldo: " : "Sobra: "}
-                  {money(entry.mainValueCents)}
-                </span>
-              </div>
-              <div className="pl-3.5 text-[11px] leading-snug text-(--color-text-secondary) tabular-nums">
-                {hasBaseBreakdown && row.baseIncomeCents !== null && totalOutCents !== null ? (
-                  <div>
-                    Entra: {money(row.baseIncomeCents)} · Sai: {money(totalOutCents)}
-                    {entry.outflowCents > 0 && (
-                      <span className="text-(--color-text-tertiary)"> ({money(entry.outflowCents)} compra)</span>
-                    )}
-                    {" · "}Sobra:{" "}
-                    <strong className={entry.leftoverCents < 0 ? "text-(--color-negative)" : "text-(--color-text-primary)"}>
-                      {money(entry.leftoverCents)}
-                    </strong>
-                  </div>
-                ) : (
-                  <div>
-                    Base (média): {money(row.baseLeftoverCents)}
-                    {entry.outflowCents > 0 && ` · Compra: -${money(entry.outflowCents)}`}
-                    {" · "}Sobra:{" "}
-                    <strong className={entry.leftoverCents < 0 ? "text-(--color-negative)" : "text-(--color-text-primary)"}>
-                      {money(entry.leftoverCents)}
-                    </strong>
-                  </div>
-                )}
-                {mode === "accumulated" && entry.prevBalanceCents !== undefined && (
-                  <div className="text-[10px] text-(--color-text-tertiary)">
-                    Saldo mês anterior: {money(entry.prevBalanceCents)}
-                  </div>
-                )}
+
+      {row.byPerson.length > 0 ? (
+        <div className="mt-2 space-y-2 border-b border-(--color-border) pb-2">
+          {row.byPerson.map((person) => (
+            <div key={person.personId} className="text-[11px] leading-snug tabular-nums">
+              <div className="font-semibold text-(--color-text-primary)">{person.personName}:</div>
+              <div className="pl-2 text-(--color-text-secondary)">- Entra: {money(person.incomeCents)}</div>
+              <div className="pl-2 text-(--color-text-secondary)">- Sai: {money(person.expenseCents)}</div>
+              <div className="pl-2 text-(--color-text-secondary)">
+                - Sobra:{" "}
+                <strong className={person.leftoverCents < 0 ? "text-(--color-negative)" : "text-(--color-text-primary)"}>
+                  {money(person.leftoverCents)}
+                </strong>
               </div>
             </div>
-          );
-        })}
+          ))}
+        </div>
+      ) : (
+        <div className="mt-2 border-b border-(--color-border) pb-2 text-[11px] text-(--color-text-secondary) tabular-nums">
+          Sobra base (média): <strong className="text-(--color-text-primary)">{money(row.baseLeftoverCents)}</strong>
+        </div>
+      )}
+
+      <div className="mt-2 space-y-1">
+        {entries.map((entry) => (
+          <div key={entry.key} className="flex items-center justify-between gap-3 text-[11px]">
+            <span className="flex items-center gap-1.5 font-semibold text-(--color-text-primary)">
+              <i className="inline-block h-2 w-2 rounded-full" style={{ background: entry.color }} />
+              {entry.label}:
+            </span>
+            <span className="font-bold tabular-nums text-(--color-text-primary)">
+              {money(entry.mainValueCents)}
+              {entry.outflowCents > 0 && (
+                <span className="ml-1 font-normal text-(--color-text-tertiary)">(-{money(entry.outflowCents)})</span>
+              )}
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -466,18 +443,10 @@ function ImpactCard({
         none: result.none.balanceSeriesCents[i],
         cash: result.cash.balanceSeriesCents[i],
         installment: inst?.scenario.balanceSeriesCents[i],
-        prevNone: i === 0 ? input.openingBalanceCents : result.none.balanceSeriesCents[i - 1],
-        prevCash: i === 0 ? input.openingBalanceCents : result.cash.balanceSeriesCents[i - 1],
-        prevInstallment: inst
-          ? i === 0
-            ? input.openingBalanceCents
-            : inst.scenario.balanceSeriesCents[i - 1]
-          : undefined,
         monthlyNone: baseLeftoverCents,
         monthlyCash: baseLeftoverCents - cashOutflowCents,
         monthlyInstallment: inst ? baseLeftoverCents - installmentOutflowCents : undefined,
-        baseIncomeCents: summary?.incomeCents ?? null,
-        baseExpenseCents: summary?.expenseCents ?? null,
+        byPerson: summary?.byPerson ?? [],
         baseLeftoverCents,
         cashOutflowCents,
         installmentOutflowCents,

@@ -21,7 +21,7 @@ const money = formatCurrencyBRL;
 export function ModernOverview({ data, transactions, month, personId, onInspect, planning, onEditPlanning, onChanged }: {
   data: AnalysisData; transactions: MonthlyOccurrence[]; month: string; personId: string;
   onInspect: (bank: string, category: string, projected?: boolean) => void;
-  planning: PlanningData; onEditPlanning: (mode: "limits" | "reserve") => void;
+  planning: PlanningData; onEditPlanning: (mode: "limits" | "reserve", reserveCents?: number | null) => void;
   onChanged: () => Promise<void>;
 }) {
   const summary = data.currentSummary;
@@ -46,7 +46,7 @@ export function ModernOverview({ data, transactions, month, personId, onInspect,
       </div>
     </section>
 
-    <EmergencyReserve balance={balance} essential={essential} targetMonths={planning.reserveConfig.targetMonths} targetAmountCents={planning.reserveConfig.targetAmountCents} month={month} onEdit={() => onEditPlanning("reserve")} />
+    <EmergencyReserve balance={balance} essential={essential} targetMonths={planning.reserveConfig.targetMonths} targetAmountCents={planning.reserveConfig.targetAmountCents} month={month} onEdit={(reserveCents) => onEditPlanning("reserve", reserveCents)} />
 
     <section className="nm-panel nm-distribution">
       <div className="nm-heading"><div><h2>Distribuição dos gastos</h2><p>Todos os pagamentos · reais e projetados</p></div><button type="button" className="nm-link" onClick={() => onEditPlanning("limits")}><Pencil size={15} /> Editar limites</button></div>

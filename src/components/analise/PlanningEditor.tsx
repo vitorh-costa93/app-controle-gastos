@@ -3,10 +3,10 @@
 import { useEffect, useState, useTransition } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { getPlanning, saveCategoryLimit, saveReserveConfig } from "@/lib/data/planning";
-import { getStartingBalance, setStartingBalance } from "@/lib/data/settings";
+import { getStartingBalance, setStartingBalance, type StartingBalance } from "@/lib/data/settings";
 import { type PlanningData } from "@/lib/planning";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
-import { formatMonthLabel, toReferenceMonth } from "@/lib/utils/format";
+import { formatCurrencyBRL, formatMonthLabel } from "@/lib/utils/format";
 import type { Category, Person } from "@/types/db";
 import "./planning-editor.css";
 
@@ -20,6 +20,7 @@ type Props = {
   onBalanceSaved?: () => void;
   onClose: () => void;
   mode: "limits" | "reserve";
+  initialReserveCents?: number | null;
 };
 
 function parseAmount(value: string): number | null {
@@ -34,8 +35,7 @@ function amountText(cents: number) {
   return (cents / 100).toFixed(2).replace(".", ",");
 }
 
-export function PlanningEditor({ data, people, categories, month, personId, onSaved, onBalanceSaved, onClose, mode }: Props) {
-  const currentMonth = toReferenceMonth(new Date());
+export function PlanningEditor({ data, people, categories, month, personId, onSaved, onBalanceSaved, onClose, mode, initialReserveCents }: Props) {
   const [current, setCurrent] = useState(data);
   const [person, setPerson] = useState(people.some((p) => p.id === personId) ? personId : people[0]?.id ?? "");
   const [amounts, setAmounts] = useState<Record<string, string>>({});
@@ -43,7 +43,8 @@ export function PlanningEditor({ data, people, categories, month, personId, onSa
   const [targetAmount, setTargetAmount] = useState(data.reserveConfig.targetAmountCents ?? 0);
   const [essentials, setEssentials] = useState(data.reserveConfig.essentialCategoryIds);
   const [targetMonths, setTargetMonths] = useState(String(data.reserveConfig.targetMonths));
-  const [balanceCents, setBalanceCents] = useState(0);
+  const [savedAnchor, setSavedAnchor] = useState<StartingBalance | null>(null);
+  const [balanceCents, setBalanceCents] = useState(initialReserveCents ?? 0);
   const [balanceLoaded, setBalanceLoaded] = useState(mode !== "reserve");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -54,13 +55,20 @@ export function PlanningEditor({ data, people, categories, month, personId, onSa
     void getStartingBalance()
       .then((saved) => {
         if (!active) return;
-        if (saved) setBalanceCents(saved.amountCents);
+        setSavedAnchor(saved);
+        if (saved?.month === month) {
+          setBalanceCents(saved.amountCents);
+        } else if (initialReserveCents !== null && initialReserveCents !== undefined) {
+          setBalanceCents(initialReserveCents);
+        } else if (saved) {
+          setBalanceCents(saved.amountCents);
+        }
       })
       .finally(() => {
         if (active) setBalanceLoaded(true);
       });
     return () => { active = false; };
-  }, [mode]);
+  }, [mode, month, initialReserveCents]);
 
   function run(action: () => Promise<{ ok: true } | { ok: false; error: string }>, after?: () => void) {
     setError("");
@@ -78,12 +86,12 @@ export function PlanningEditor({ data, people, categories, month, personId, onSa
     setError("");
     startTransition(async () => {
       try {
-        const result = await setStartingBalance(currentMonth, balanceCents);
+        const result = await setStartingBalance(month, balanceCents);
         if (!result.ok) { setError(result.error); return; }
         onBalanceSaved?.();
         onClose();
       } catch {
-        setError("Não foi possível salvar o saldo real do mês atual.");
+        setError(`Não foi possível salvar o saldo real de ${formatMonthLabel(month)}.`);
       }
     });
   }
@@ -107,14 +115,21 @@ export function PlanningEditor({ data, people, categories, month, personId, onSa
               }}>Salvar</button></div>;
             })}</div>
           </> : <>
-            <h3>Saldo real da reserva ({formatMonthLabel(currentMonth)})</h3>
-            <p>Ajuste pelo valor real da caixinha hoje. O mês atual passa a ser a âncora dos meses seguintes.</p>
+            <h3>Saldo real da reserva ({formatMonthLabel(month)})</h3>
+            <p>
+              Ajuste pelo valor real da caixinha em {formatMonthLabel(month)}. Esse mês passa a ser a nova âncora e os meses seguintes serão recalculados a partir dele.
+            </p>
+            {savedAnchor && savedAnchor.month !== month && (
+              <p className="text-xs text-(--color-text-tertiary)">
+                Âncora anterior: {formatMonthLabel(savedAnchor.month)} ({formatCurrencyBRL(savedAnchor.amountCents)}).
+              </p>
+            )}
             <label htmlFor="reserve-current-balance">
-              Saldo real em {formatMonthLabel(currentMonth)} (R$)
+              Saldo real em {formatMonthLabel(month)} (R$)
               {balanceLoaded ? <CurrencyInput id="reserve-current-balance" valueCents={balanceCents} onChange={setBalanceCents} /> : <span className="text-xs text-(--color-text-tertiary)">Carregando saldo atual…</span>}
             </label>
             <button type="button" onClick={saveCurrentBalance} disabled={!balanceLoaded}>
-              Salvar saldo do mês atual
+              Salvar saldo de {formatMonthLabel(month)}
             </button>
 
             <h3 className="border-t border-(--color-border) pt-4">Meta da reserva</h3>

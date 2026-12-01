@@ -35,6 +35,7 @@ export interface CashVsInstallmentInput {
   /** Opcional: fluxos mensais customizados (para combinar múltiplas compras com meses/prazos distintos). */
   cashOutflowsCents?: number[];
   installmentOutflowsCents?: number[];
+  preferredOutflowsCents?: number[];
 }
 
 export interface PortfolioScenario {
@@ -81,6 +82,8 @@ export interface CashVsInstallmentResult {
   leftoversCents: number[];
   none: PortfolioScenario;
   cash: PortfolioScenario;
+  /** Cenário prioritário (escolhido por item) para exibição simplificada nos gráficos. */
+  preferred: PortfolioScenario;
   /** Rendimento que o à vista deixa de ganhar em relação a não comprar. */
   cashYieldLostCents: number;
   /** null quando a simulação não tem parcelado. */
@@ -315,6 +318,12 @@ export function compareCashVsInstallments(input: CashVsInstallmentInput): CashVs
     };
   }
 
+  const preferredScenario = input.preferredOutflowsCents
+    ? round(simulatePortfolio(opening, leftovers, input.preferredOutflowsCents, rate))
+    : installment
+      ? installment.scenario
+      : round(cashScenario);
+
   return {
     monthlyRate: rate,
     netMonthlyRate: netMonthlyYieldRate(input.cdiAnnualPercent, input.percentOfCdi, horizon),
@@ -322,6 +331,7 @@ export function compareCashVsInstallments(input: CashVsInstallmentInput): CashVs
     leftoversCents: leftovers.map(Math.round),
     none: round(none),
     cash: round(cashScenario),
+    preferred: preferredScenario,
     cashYieldLostCents: Math.round(none.netYieldCents - cashScenario.netYieldCents),
     installment,
   };

@@ -254,15 +254,12 @@ interface TimelineRow {
   label: string;
   referenceMonth: string;
   none: number;
-  cash: number;
-  installment?: number;
+  preferred: number;
   monthlyNone: number;
-  monthlyCash: number;
-  monthlyInstallment?: number;
+  monthlyPreferred: number;
   byPerson: PersonMonthSummary[];
   baseLeftoverCents: number;
-  cashOutflowCents: number;
-  installmentOutflowCents: number;
+  preferredOutflowCents: number;
   markers: string[];
 }
 
@@ -275,14 +272,12 @@ function ScenarioTooltip({
   active,
   payload,
   mode,
-  installments,
-  hasInstallment,
+  preferredLabel,
 }: {
   active?: boolean;
   payload?: readonly { payload?: TimelineRow }[];
   mode: "accumulated" | "monthly";
-  installments: number;
-  hasInstallment: boolean;
+  preferredLabel: string;
 }) {
   if (!active || !payload || payload.length === 0) return null;
   const row = payload[0]?.payload;
@@ -303,23 +298,13 @@ function ScenarioTooltip({
       outflowCents: 0,
     },
     {
-      key: "cash",
-      label: "À vista",
+      key: "preferred",
+      label: preferredLabel,
       color: COLORS.cash,
-      mainValueCents: mode === "accumulated" ? row.cash : row.monthlyCash,
-      outflowCents: row.cashOutflowCents,
+      mainValueCents: mode === "accumulated" ? row.preferred : row.monthlyPreferred,
+      outflowCents: row.preferredOutflowCents,
     },
   ];
-
-  if (hasInstallment && row.installment !== undefined && row.monthlyInstallment !== undefined) {
-    entries.push({
-      key: "installment",
-      label: `Parcelado ${installments}×`,
-      color: COLORS.installment,
-      mainValueCents: mode === "accumulated" ? row.installment : row.monthlyInstallment,
-      outflowCents: row.installmentOutflowCents,
-    });
-  }
 
   return (
     <div className="w-[min(88vw,340px)] rounded-xl border border-(--color-border) bg-(--color-surface) p-3 text-xs shadow-lg">
@@ -414,6 +399,13 @@ function ImpactCard({
   const inst = result.installment;
   const last = result.monthsHorizon;
 
+  const preferredLabel =
+    simulations.length > 1
+      ? "Com compras (prioridade)"
+      : simulations[0]?.installments > 1 && simulations[0]?.preferredPayment !== "cash"
+        ? `Parcelado ${simulations[0].installments}× (prioridade)`
+        : "À vista (prioridade)";
+
   const { timelineRows, scenarioWindows, uniqueMarkerLabels } = useMemo(() => {
     const summaryByMonth = new Map(baseSummaries.map((s) => [s.referenceMonth, s]));
     const multi = simulations.length > 1;
@@ -426,13 +418,15 @@ function ImpactCard({
 
     const windows = simulations.map((s, idx) => {
       const sStart = s.startDate.slice(0, 7);
-      const sEnd = s.installments > 1 ? addMonths(sStart, s.installments) : sStart;
+      const preferInstallment = s.installments > 1 && s.preferredPayment !== "cash";
+      const sEnd = preferInstallment ? addMonths(sStart, s.installments) : sStart;
       const startIdx = monthToIndex.get(sStart) ?? 0;
       const endIdx = monthToIndex.get(sEnd) ?? startIdx;
       return {
         id: s.id,
         name: s.description,
         shortName: shortScenarioName(s.description),
+        priorityLabel: preferInstallment ? `Parcelado ${s.installments}×` : "À vista",
         color: SCENARIO_COLORS[idx % SCENARIO_COLORS.length],
         startMonth: sStart,
         endMonth: sEnd,
@@ -466,32 +460,30 @@ function ImpactCard({
       const summary = summaryByMonth.get(refMonth);
       const baseLeftoverCents = result.leftoversCents[i] ?? 0;
 
-      const cashOutflowCents = input.cashOutflowsCents
-        ? Math.round(input.cashOutflowsCents[i] ?? 0)
-        : i === 0
-          ? input.cashPriceCents
-          : 0;
-      const installmentOutflowCents = inst
-        ? input.installmentOutflowsCents
-          ? Math.round(input.installmentOutflowsCents[i] ?? 0)
-          : i >= 1 && i <= input.installments
-            ? Math.round(input.installmentTotalCents / input.installments)
-            : 0
-        : 0;
+      const preferredOutflowCents = input.preferredOutflowsCents
+        ? Math.round(input.preferredOutflowsCents[i] ?? 0)
+        : inst
+          ? input.installmentOutflowsCents
+            ? Math.round(input.installmentOutflowsCents[i] ?? 0)
+            : i >= 1 && i <= input.installments
+              ? Math.round(input.installmentTotalCents / input.installments)
+              : 0
+          : input.cashOutflowsCents
+            ? Math.round(input.cashOutflowsCents[i] ?? 0)
+            : i === 0
+              ? input.cashPriceCents
+              : 0;
 
       return {
         label,
         referenceMonth: refMonth,
         none: result.none.balanceSeriesCents[i],
-        cash: result.cash.balanceSeriesCents[i],
-        installment: inst?.scenario.balanceSeriesCents[i],
+        preferred: result.preferred.balanceSeriesCents[i],
         monthlyNone: baseLeftoverCents,
-        monthlyCash: baseLeftoverCents - cashOutflowCents,
-        monthlyInstallment: inst ? baseLeftoverCents - installmentOutflowCents : undefined,
+        monthlyPreferred: baseLeftoverCents - preferredOutflowCents,
         byPerson: summary?.byPerson ?? [],
         baseLeftoverCents,
-        cashOutflowCents,
-        installmentOutflowCents,
+        preferredOutflowCents,
         markers: markerMap.get(refMonth) ?? [],
       };
     });
@@ -644,15 +636,13 @@ function ImpactCard({
                     content={
                       <ScenarioTooltip
                         mode="accumulated"
-                        installments={simulation.installments}
-                        hasInstallment={Boolean(inst)}
+                        preferredLabel={preferredLabel}
                       />
                     }
                   />
                   <Legend iconType="circle" iconSize={8} formatter={(v) => <span className="text-xs text-(--color-text-secondary)">{v}</span>} />
                   <Line type="monotone" dataKey="none" name="Não comprar" stroke={COLORS.none} strokeWidth={2} strokeDasharray="5 4" dot={false} />
-                  <Line type="monotone" dataKey="cash" name="À vista" stroke={COLORS.cash} strokeWidth={2.5} dot={false} />
-                  {inst && <Line type="monotone" dataKey="installment" name="Parcelado" stroke={COLORS.installment} strokeWidth={2.5} dot={false} />}
+                  <Line type="monotone" dataKey="preferred" name={preferredLabel} stroke={COLORS.cash} strokeWidth={2.5} dot={false} />
                 </LineChart>
               ) : (
                 <BarChart data={timelineRows} margin={{ top: 12, right: 24, left: 4, bottom: 0 }}>
@@ -697,15 +687,13 @@ function ImpactCard({
                     content={
                       <ScenarioTooltip
                         mode="monthly"
-                        installments={simulation.installments}
-                        hasInstallment={Boolean(inst)}
+                        preferredLabel={preferredLabel}
                       />
                     }
                   />
                   <Legend iconType="circle" iconSize={8} formatter={(v) => <span className="text-xs text-(--color-text-secondary)">{v}</span>} />
                   <Bar dataKey="monthlyNone" name="Não comprar" fill={COLORS.none} radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="monthlyCash" name="À vista" fill={COLORS.cash} radius={[4, 4, 0, 0]} />
-                  {inst && <Bar dataKey="monthlyInstallment" name="Parcelado" fill={COLORS.installment} radius={[4, 4, 0, 0]} />}
+                  <Bar dataKey="monthlyPreferred" name={preferredLabel} fill={COLORS.cash} radius={[4, 4, 0, 0]} />
                 </BarChart>
               )}
             </ResponsiveContainer>
@@ -741,6 +729,9 @@ function ImpactCard({
                         <span className="flex min-w-0 items-center gap-1.5 font-semibold text-(--color-text-primary)">
                           <i className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: w.color }} />
                           <span className="truncate">{w.name}</span>
+                          <span className="shrink-0 rounded-full bg-black/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-(--color-text-secondary)">
+                            {w.priorityLabel}
+                          </span>
                         </span>
                         <span className="shrink-0 tabular-nums text-(--color-text-secondary)">
                           {w.isMultiMonth ? `${w.startLabel} → ${w.endLabel}` : `Compra em ${w.startLabel}`}

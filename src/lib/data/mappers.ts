@@ -76,6 +76,13 @@ export function mapRecurrenceRuleRow(row: RecurrenceRuleRow, amountHistory: Recu
 
 export function mapSimulationRow(row: SimulationRow): Simulation {
   const totalAmountCents = reaisStringToCents(row.total_amount);
+  const rawPreferred = (row.tracker_config as Record<string, unknown> | null)?.preferredPayment;
+  const preferredPayment =
+    rawPreferred === "cash" || rawPreferred === "installment"
+      ? rawPreferred
+      : row.installments > 1
+        ? "installment"
+        : "cash";
   return {
     id: row.id,
     description: row.description,
@@ -90,6 +97,7 @@ export function mapSimulationRow(row: SimulationRow): Simulation {
     category: row.category ?? "product",
     autoTrack: row.auto_track ?? false,
     trackerConfig: row.tracker_config ?? null,
+    preferredPayment,
     bestOfferMeta: row.best_offer_meta ?? null,
     lastTrackedAt: row.last_tracked_at ?? null,
     createdAt: row.created_at,

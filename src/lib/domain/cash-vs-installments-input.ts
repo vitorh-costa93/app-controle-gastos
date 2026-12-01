@@ -46,12 +46,25 @@ export function buildCashVsInstallmentInput(
           : (baseAccumulated[baseAccumulated.length - 1]?.accumulatedCents ?? 0)
         : 0);
 
+    const totalCents = hasInstallments ? sim.totalAmountCents : sim.cashPriceCents;
+    const preferCash = !hasInstallments || sim.preferredPayment === "cash";
+    const preferredOutflowsCents = Array.from({ length: horizon + 1 }, () => 0);
+    if (preferCash) {
+      preferredOutflowsCents[0] = sim.cashPriceCents;
+    } else {
+      const perInstallment = totalCents / sim.installments;
+      for (let i = 1; i <= sim.installments; i++) {
+        preferredOutflowsCents[i] = perInstallment;
+      }
+    }
+
     return {
       cashPriceCents: sim.cashPriceCents,
-      installmentTotalCents: hasInstallments ? sim.totalAmountCents : sim.cashPriceCents,
+      installmentTotalCents: totalCents,
       installments: hasInstallments ? sim.installments : 1,
       openingBalanceCents: opening,
       monthlyLeftoverCents: Array.from({ length: horizon + 1 }, (_, i) => leftoverByMonth.get(addMonths(startMonth, i)) ?? null),
+      preferredOutflowsCents,
       ...params,
     };
   }
@@ -70,12 +83,14 @@ export function buildCashVsInstallmentInput(
 
   const cashOutflowsCents = Array.from({ length: horizon + 1 }, () => 0);
   const installmentOutflowsCents = Array.from({ length: horizon + 1 }, () => 0);
+  const preferredOutflowsCents = Array.from({ length: horizon + 1 }, () => 0);
   let cashPriceCents = 0;
   let installmentTotalCents = 0;
 
   for (const s of list) {
     const offset = Math.max(0, monthDiff(startMonth, s.startDate.slice(0, 7)));
     const cash = cashOf(s);
+    const preferCash = s.installments <= 1 || s.preferredPayment === "cash";
     cashPriceCents += cash;
     cashOutflowsCents[offset] += cash;
 
@@ -85,9 +100,17 @@ export function buildCashVsInstallmentInput(
       for (let i = 1; i <= s.installments; i++) {
         installmentOutflowsCents[offset + i] += perInstallment;
       }
+      if (preferCash) {
+        preferredOutflowsCents[offset] += cash;
+      } else {
+        for (let i = 1; i <= s.installments; i++) {
+          preferredOutflowsCents[offset + i] += perInstallment;
+        }
+      }
     } else {
       installmentTotalCents += cash;
       installmentOutflowsCents[offset] += cash;
+      preferredOutflowsCents[offset] += cash;
     }
   }
 
@@ -113,6 +136,7 @@ export function buildCashVsInstallmentInput(
     monthlyLeftoverCents: Array.from({ length: horizon + 1 }, (_, i) => leftoverByMonth.get(addMonths(startMonth, i)) ?? null),
     cashOutflowsCents,
     installmentOutflowsCents,
+    preferredOutflowsCents,
     ...params,
   };
 }

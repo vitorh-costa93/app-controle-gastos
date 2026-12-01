@@ -17,6 +17,7 @@ export interface SimulationInput {
   installments: number;
   startDate: string;
   category?: SimulationCategory;
+  preferredPayment?: "cash" | "installment";
   /** Não gera a foto ilustrativa (que consome a API de imagens) — para simulações criadas automaticamente. */
   skipImage?: boolean;
 }
@@ -51,6 +52,9 @@ export async function createSimulation(
       image_url: imageUrl,
       category: input.category ?? "product",
       auto_track: false,
+      tracker_config: {
+        preferredPayment: input.installments > 1 ? (input.preferredPayment ?? "installment") : "cash",
+      },
     })
     .select("*")
     .single();
@@ -119,6 +123,16 @@ export async function updateSimulation(
     return { ok: false, error: "Preencha a descrição, o valor e a quantidade de parcelas." };
   }
   const supabase = createAdminClient();
+  const { data: existingRow } = await supabase
+    .from("simulations")
+    .select("tracker_config")
+    .eq("id", id)
+    .maybeSingle();
+  const prevConfig =
+    existingRow?.tracker_config && typeof existingRow.tracker_config === "object"
+      ? (existingRow.tracker_config as Record<string, unknown>)
+      : {};
+  const nextPreferred = input.installments > 1 ? (input.preferredPayment ?? "installment") : "cash";
 
   const { data, error } = await supabase
     .from("simulations")
@@ -129,6 +143,7 @@ export async function updateSimulation(
       installments: input.installments,
       start_date: input.startDate,
       auto_track: false,
+      tracker_config: { ...prevConfig, preferredPayment: nextPreferred },
       ...(input.category !== undefined ? { category: input.category } : {}),
     })
     .eq("id", id)

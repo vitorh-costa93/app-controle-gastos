@@ -18,6 +18,7 @@ export interface SimulationFormValue {
   useInstallments: boolean;
   installmentTotalCents: number;
   installments: number;
+  preferredPayment: "cash" | "installment";
   startDate: string;
 }
 
@@ -29,6 +30,7 @@ export function emptySimulationForm(): SimulationFormValue {
     useInstallments: false,
     installmentTotalCents: 0,
     installments: 10,
+    preferredPayment: "cash",
     startDate: toISODate(new Date()),
   };
 }
@@ -43,6 +45,7 @@ export function formFromSimulation(sim: Simulation): SimulationFormValue {
     useInstallments: hasInstallments,
     installmentTotalCents: hasInstallments ? sim.totalAmountCents : 0,
     installments: hasInstallments ? sim.installments : 10,
+    preferredPayment: hasInstallments ? (sim.preferredPayment ?? "installment") : "cash",
     startDate: sim.startDate,
   };
 }
@@ -62,6 +65,7 @@ export function simulationFormToInput(v: SimulationFormValue): SimulationInput {
     // Sem parcelado, o orçamento é impactado pelo preço à vista, em uma vez.
     totalAmountCents: v.useInstallments ? v.installmentTotalCents : v.cashPriceCents,
     installments: v.useInstallments ? v.installments : 1,
+    preferredPayment: v.useInstallments ? v.preferredPayment : "cash",
     startDate: v.startDate,
   };
 }
@@ -137,13 +141,54 @@ export function SimulationFormFields({
             type="checkbox"
             role="switch"
             checked={value.useInstallments}
-            onChange={(e) => set({ useInstallments: e.target.checked })}
+            onChange={(e) =>
+              set({
+                useInstallments: e.target.checked,
+                preferredPayment: e.target.checked ? value.preferredPayment : "cash",
+              })
+            }
             className="mt-1 h-4 w-4 accent-(--color-primary)"
           />
         </label>
 
         {value.useInstallments && (
           <>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-(--radius-md) bg-black/[0.03] px-3 py-2">
+              <div>
+                <span className="block text-xs font-semibold text-(--color-text-primary)">
+                  Prioridade nos gráficos
+                </span>
+                <span className="block text-[11px] text-(--color-text-tertiary)">
+                  Define como este cenário entra nas 2 linhas/barras abaixo (os 3 cards não mudam).
+                </span>
+              </div>
+              <div className="inline-flex rounded-(--radius-md) bg-black/5 p-1" role="group" aria-label="Prioridade nos gráficos">
+                <button
+                  type="button"
+                  aria-pressed={value.preferredPayment === "cash"}
+                  onClick={() => set({ preferredPayment: "cash" })}
+                  className={`t-press rounded-[calc(var(--radius-md)-4px)] px-2.5 py-1 text-xs font-semibold ${
+                    value.preferredPayment === "cash"
+                      ? "bg-(--color-surface) text-(--color-text-primary) shadow-(--shadow-sm)"
+                      : "text-(--color-text-secondary)"
+                  }`}
+                >
+                  À vista
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={value.preferredPayment === "installment"}
+                  onClick={() => set({ preferredPayment: "installment" })}
+                  className={`t-press rounded-[calc(var(--radius-md)-4px)] px-2.5 py-1 text-xs font-semibold ${
+                    value.preferredPayment === "installment"
+                      ? "bg-(--color-surface) text-(--color-text-primary) shadow-(--shadow-sm)"
+                      : "text-(--color-text-secondary)"
+                  }`}
+                >
+                  Parcelado
+                </button>
+              </div>
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <Label htmlFor={`${id}-installment-total`}>Valor total parcelado</Label>

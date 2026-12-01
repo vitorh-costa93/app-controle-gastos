@@ -104,6 +104,8 @@ export interface MonthSummary {
   byPerson?: PersonMonthSummary[];
 }
 
+export type SimulationPaymentPriority = "cash" | "installment";
+
 export interface Simulation {
   id: string;
   description: string;
@@ -120,6 +122,7 @@ export interface Simulation {
   category: SimulationCategory;
   autoTrack: boolean;
   trackerConfig: SimulationTrackerConfig | null;
+  preferredPayment?: SimulationPaymentPriority;
   bestOfferMeta: BestOfferMeta | null;
   lastTrackedAt: string | null;
   createdAt: string;

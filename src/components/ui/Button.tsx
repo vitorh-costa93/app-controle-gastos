@@ -25,7 +25,7 @@ export const Button = forwardRef<
     <button
       ref={ref}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-(--radius-md) font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none",
+        "t-press inline-flex items-center justify-center gap-2 rounded-(--radius-md) font-medium disabled:opacity-50 disabled:pointer-events-none",
         variantClasses[variant],
         sizeClasses[size],
         className

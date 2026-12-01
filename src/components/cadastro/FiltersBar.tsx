@@ -39,7 +39,7 @@ export function FiltersBar({ people, types }: { people: Person[]; types: Transac
             key={tab.value}
             onClick={() => setParam("direction", tab.value)}
             className={cn(
-              "rounded-(--radius-sm) px-3.5 py-1.5 text-sm font-medium transition-colors",
+              "t-press rounded-[calc(var(--radius-md)-4px)] px-3.5 py-1.5 text-sm font-medium",
               direction === tab.value
                 ? "bg-(--color-surface) text-(--color-text-primary) shadow-(--shadow-sm)"
                 : "text-(--color-text-secondary)"

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../styles/transitions.css";
 
 :root {
   --font-app-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
@@ -10,7 +11,7 @@
   --color-border: #e5e5ea;
   --color-text-primary: #1d1d1f;
   --color-text-secondary: #6e6e73;
-  --color-text-tertiary: #a1a1a6;
+  --color-text-tertiary: #5c6370;
 
   /* Brand */
   --color-primary: #0a6cff;
@@ -115,11 +116,11 @@ body {
 .interface-toggle button { border:0; border-radius:6px; padding:6px 10px; color:#676b77; font-size:12px; cursor:pointer; white-space:nowrap; }
 .interface-toggle button[aria-pressed="true"] { background:#eaf2ff; color:#065be9; font-weight:600; }
 .interface-toggle button:focus-visible { outline:2px solid #0a6cff; outline-offset:2px; }
-[data-interface="modern"] { --color-bg:#f5f6f8; --color-border:#e8eaf0; --color-text-primary:#191d26; --color-text-secondary:#697080; --color-text-tertiary:#858b98; --radius-sm:7px; --radius-md:9px; --radius-lg:12px; --radius-xl:14px; font-family:var(--font-inter-tight),sans-serif; font-size:13px; background:var(--color-bg); }
+[data-interface="modern"] { --color-bg:#f5f6f8; --color-border:#e8eaf0; --color-text-primary:#191d26; --color-text-secondary:#596070; --color-text-tertiary:#5c6370; --radius-sm:7px; --radius-md:9px; --radius-lg:12px; --radius-xl:14px; font-family:var(--font-inter-tight),sans-serif; font-size:13px; background:var(--color-bg); }
 [data-interface="modern"] .interface-header { min-height:48px; padding:6px 14px; align-items:center; justify-content:space-between; gap:10px; }
 [data-interface="modern"] .interface-main { max-width:none; padding:0 14px 12px; }
 [data-interface="modern"] .interface-toggle button[aria-pressed="true"] { color:#fff; background:#0867f9; box-shadow:0 1px 3px #0867f92b; }
-.modern-header-context { display:flex; align-items:center; gap:10px; color:#8a8f9b; font-size:12px; }
+.modern-header-context { display:flex; align-items:center; gap:10px; color:var(--color-text-tertiary); font-size:12px; }
 .modern-header-context strong { color:#404655; font-weight:500; }
 .modern-add-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; background:#0867f9; color:white; border-radius:8px; padding:9px 13px; font-size:12px; font-weight:500; }
 .modern-add-button:hover { background:#0058de; }
@@ -128,8 +129,8 @@ body {
 .modern-brand > span { display:grid; width:29px; height:29px; place-items:center; color:#0867f9; background:#eaf2ff; font-size:21px; font-weight:800; border-radius:10px; }
 .modern-sidebar nav { flex:1; }
 .modern-nav-section + .modern-nav-section { margin-top:31px; }
-.modern-nav-section > p { margin:0 10px 9px; color:#8a909e; font-size:10px; font-weight:500; }
-.modern-nav-link { display:flex; align-items:center; gap:9px; min-height:35px; padding:8px 10px; margin-bottom:3px; border-radius:7px; color:#586070; font-size:12px; }
+.modern-nav-section > p { margin:0 10px 9px; color:var(--color-text-tertiary); font-size:11px; font-weight:500; }
+.modern-nav-link { display:flex; align-items:center; gap:9px; min-height:40px; padding:8px 10px; margin-bottom:3px; border-radius:7px; color:#586070; font-size:12px; }
 .modern-nav-link:hover { background:#f5f7fb; }
 .modern-nav-link.is-active { color:#0661ef; background:#eaf2ff; font-weight:600; }
 .modern-account { position:relative; display:flex; flex-direction:column; align-items:center; gap:7px; padding:10px 8px 0; text-align:center; }
@@ -137,11 +138,11 @@ body {
 .family-avatar { width:58px; height:58px; object-fit:cover; clip-path:circle(46% at 49.6% 50%); }
 .modern-account > div { width:100%; font-size:11px; }
 .modern-account strong { font-size:12px; font-weight:600; }
-.modern-account p { color:#8a909b; font-size:10px; margin-top:3px; }
-.modern-account > svg { position:absolute; right:0; bottom:13px; color:#8a909b; }
+.modern-account p { color:var(--color-text-tertiary); font-size:11px; margin-top:3px; }
+.modern-account > svg { position:absolute; right:0; bottom:13px; color:var(--color-text-tertiary); }
 [data-interface="modern"] .page-heading { margin-bottom:16px; gap:12px; align-items:center; }
-[data-interface="modern"] .page-heading h1 { font-size:19px; font-weight:600; letter-spacing:-.035em; }
-[data-interface="modern"] .page-heading p { font-size:12px; margin-top:4px; color:#838997; }
+[data-interface="modern"] .page-heading h1 { font-size:19px; font-weight:600; letter-spacing:-.035em; text-wrap:balance; }
+[data-interface="modern"] .page-heading p { font-size:12px; margin-top:4px; color:var(--color-text-secondary); text-wrap:pretty; }
 [data-interface="modern"] .app-card { border-radius:12px; border-color:#e8eaf0; box-shadow:0 2px 5px #202a3b03; }
 [data-interface="modern"] .app-card h3 { font-size:14px; }
 [data-interface="modern"] input, [data-interface="modern"] select, [data-interface="modern"] textarea { font-family:inherit; }

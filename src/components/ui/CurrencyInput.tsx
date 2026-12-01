@@ -32,7 +32,7 @@ export function CurrencyInput({
   }
 
   return (
-    <div className="flex h-10 items-center gap-1 rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 focus-within:ring-2 focus-within:ring-(--color-primary)/30">
+    <div className="flex h-10 items-center gap-1 rounded-(--radius-md) border border-(--color-border) bg-(--color-surface) px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-(--color-primary)">
       <span className="text-sm text-(--color-text-tertiary)">R$</span>
       <input
         id={id}
@@ -45,7 +45,7 @@ export function CurrencyInput({
           setSyncedCents(cents);
           onChange(cents);
         }}
-        className="tabular-nums w-full bg-transparent text-sm text-(--color-text-primary) outline-none"
+        className="tabular-nums w-full bg-transparent text-sm text-(--color-text-primary) outline-none!"
       />
     </div>
   );

@@ -131,7 +131,7 @@ export function ScenarioList({
                           <img
                             src={sim.imageUrl}
                             alt=""
-                            className="h-9 w-10 shrink-0 rounded-(--radius-sm) object-cover"
+                            className="h-9 w-10 shrink-0 rounded-(--radius-sm) object-cover outline-1 -outline-offset-1 outline-black/10"
                           />
                         ) : (
                           <span className="flex h-9 w-10 shrink-0 items-center justify-center rounded-(--radius-sm) bg-(--color-primary-soft) text-(--color-primary)">
@@ -247,7 +247,7 @@ export function ScenarioList({
                     <img
                       src={sim.imageUrl}
                       alt={sim.description}
-                      className="h-14 w-16 shrink-0 rounded-(--radius-md) border border-(--color-border) object-cover"
+                      className="h-14 w-16 shrink-0 rounded-(--radius-md) object-cover outline-1 -outline-offset-1 outline-black/10"
                     />
                   ) : (
                     <div className="flex h-14 w-16 shrink-0 items-center justify-center rounded-(--radius-md) bg-(--color-primary-soft) text-(--color-primary)">

@@ -22,7 +22,7 @@ export function Toggle({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative h-6 w-10 shrink-0 rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-(--color-primary)",
+        "relative h-6 w-10 shrink-0 rounded-full transition-colors before:absolute before:-inset-2 before:content-[''] focus-visible:outline focus-visible:outline-2 focus-visible:outline-(--color-primary)",
         checked ? "bg-(--color-primary)" : "bg-black/15",
         disabled && "opacity-50"
       )}

@@ -28,7 +28,7 @@ export function PersonFilter({
         aria-pressed={personId === ""}
         onClick={() => onChange("")}
         className={cn(
-          "rounded-(--radius-sm) px-3.5 py-1.5 text-sm font-medium transition-colors",
+          "t-press rounded-[calc(var(--radius-md)-4px)] px-3.5 py-1.5 text-sm font-medium",
           personId === ""
             ? "bg-(--color-surface) text-(--color-text-primary) shadow-(--shadow-sm)"
             : "text-(--color-text-secondary)"
@@ -43,7 +43,7 @@ export function PersonFilter({
           key={p.id}
           onClick={() => onChange(p.id)}
           className={cn(
-            "rounded-(--radius-sm) px-3.5 py-1.5 text-sm font-medium transition-colors",
+            "t-press rounded-[calc(var(--radius-md)-4px)] px-3.5 py-1.5 text-sm font-medium",
             personId === p.id
               ? "bg-(--color-surface) text-(--color-text-primary) shadow-(--shadow-sm)"
               : "text-(--color-text-secondary)"

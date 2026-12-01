@@ -58,7 +58,7 @@ export function Modal({
           <button
             onClick={onClose}
             aria-label="Fechar"
-            className="rounded-full p-1.5 text-(--color-text-tertiary) hover:bg-black/5"
+            className="t-press flex min-h-10 min-w-10 items-center justify-center rounded-full text-(--color-text-tertiary) hover:bg-black/5"
           >
             <X size={18} />
           </button>

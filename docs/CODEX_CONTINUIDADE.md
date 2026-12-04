@@ -1,5 +1,10 @@
 # Continuidade — MeuDinheiro
 
+## Salário sincronizado (04/12/2026)
+- `psi-revenue.ts` usa o valor efetivamente recebido (`valor_final`), como o dashboard-psi; `salary.ts` tolera a disputa de inserções concorrentes.
+- A migração `20261204120159_prevent_duplicate_psi_salary.sql` remove a duplicata identificada de janeiro/2027 e cria índice parcial para salários automáticos no schema `meudinheiro`. Aplicada por SQL direcionado porque o histórico de migrations do projeto Supabase é compartilhado com outros projetos.
+- Validar após publicação: um salário ativo em janeiro/2027, valor igual ao recebido em dezembro/2026 no dashboard-psi; lint e build aprovados.
+
 Atualizado: 26/11/2026.
 
 ## Redesign Visão do Mês + Recorrências Categorizadas & IPVA 5× (26/11/2026)

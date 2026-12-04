@@ -290,10 +290,12 @@ export async function syncSalaryIncomeTransactions(): Promise<
   }
 
   let created = 0;
-  if (toInsert.length > 0) {
-    const { error: insertError } = await supabase.from("transactions").insert(toInsert);
-    if (insertError) console.error("syncSalaryIncomeTransactions (insert) failed:", insertError);
-    else created = toInsert.length;
+  for (const row of toInsert) {
+    const { error: insertError } = await supabase.from("transactions").insert(row);
+    // Outra execução pode ter inserido o mesmo mês desde a leitura. O índice parcial
+    // no banco garante unicidade dos lançamentos automáticos mesmo entre servidores.
+    if (insertError && insertError.code !== "23505") console.error("syncSalaryIncomeTransactions (insert) failed:", insertError);
+    else if (!insertError) created++;
   }
 
   // Sem revalidatePath/revalidateTag aqui de propósito: essa função roda tanto a partir do

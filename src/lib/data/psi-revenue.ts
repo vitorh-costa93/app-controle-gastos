@@ -3,7 +3,7 @@ import "server-only";
 /**
  * "Valor Recebido" mensal do dashboard-psi (consultório da Jaqueline), lido direto do Supabase
  * daquele projeto — mesma regra do KPI (api/operational.js e lib/wellz.js do dashboard-psi):
- *   1. sessões: sessões cobradas × valor da sessão (com o mesmo fallback valor_final ÷ cobradas);
+ *   1. sessões: valor_final efetivamente recebido, como no KPI do dashboard;
  *   2. Wellz semanal (tabela wellz_semanas, a partir de set/2026): quantidades × tarifa de cada tipo;
  *   3. Wellz histórico (tabela wellz_historico): valor mensal fixo.
  * É a fonte do salário variável, no lugar de digitar o valor todo mês.
@@ -17,8 +17,6 @@ export function isPsiRevenueConfigured(): boolean {
 
 interface SessionRow {
   data_sessao: string;
-  sessoes_cobradas: number | string | null;
-  valor_sessao: number | string | null;
   valor_final: number | string | null;
 }
 
@@ -75,7 +73,7 @@ async function fetchMonthlyRevenueBreakdown(): Promise<Record<string, PsiRevenue
     fetchAllRows<SessionRow>(
       url,
       key,
-      "sessoes?select=data_sessao,sessoes_cobradas,valor_sessao,valor_final,pacientes!inner(id)&order=data_sessao.asc",
+      "sessoes?select=data_sessao,valor_final,pacientes!inner(id)&order=data_sessao.asc,id.asc",
       1000
     ),
     fetchAllRows<WellzWeekRow>(url, key, "wellz_semanas?select=*&order=semana_ref.asc", 1000),
@@ -90,12 +88,7 @@ async function fetchMonthlyRevenueBreakdown(): Promise<Record<string, PsiRevenue
   };
 
   for (const row of sessions) {
-    const charged = Number(row.sessoes_cobradas ?? 0);
-    const sessionValue = Number(row.valor_sessao ?? 0);
-    const finalValue = Number(row.valor_final ?? 0);
-    // Mesmo fallback do dashboard-psi quando o valor da sessão não foi preenchido.
-    const unit = sessionValue > 0 ? sessionValue : charged > 0 && finalValue > 0 ? finalValue / charged : sessionValue;
-    add(String(row.data_sessao ?? "").slice(0, 7), "sessionsCents", Math.round(charged * unit * 100));
+    add(String(row.data_sessao ?? "").slice(0, 7), "sessionsCents", Math.round((Number(row.valor_final) || 0) * 100));
   }
   for (const week of weeks) {
     const cents = Object.entries(WELLZ_TARIFAS).reduce(

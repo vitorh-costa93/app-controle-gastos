@@ -1,5 +1,9 @@
 # Continuidade — MeuDinheiro
 
+## Contas no celular (08/12/2026)
+- `MonthlyPaymentsPanel.tsx` torna a linha da conta um rótulo de seleção; `modern-analysis.css` amplia o toque e mantém detalhes separados no celular. Visão individual continua somente leitura para pagamentos consolidados.
+- Lint e build aprovados; publicação pelo GitHub/Vercel.
+
 ## Salário sincronizado (04/12/2026)
 - `psi-revenue.ts` usa o valor efetivamente recebido (`valor_final`), como o dashboard-psi; `salary.ts` tolera a disputa de inserções concorrentes.
 - A migração `20261204120159_prevent_duplicate_psi_salary.sql` remove a duplicata identificada de janeiro/2027 e cria índice parcial para salários automáticos no schema `meudinheiro`. Aplicada por SQL direcionado porque o histórico de migrations do projeto Supabase é compartilhado com outros projetos.

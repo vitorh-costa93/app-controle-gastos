@@ -146,6 +146,9 @@
   .ma-comparison-grid > * + * { padding: 0 0 0 12px; border-left: 1px solid #e7ebf1; border-top: 0; }
 }
 @media (max-width: 600px) {
+  .ma-page .modern-payment-main { min-height: 44px; padding-right: 44px; }
+  .ma-page .modern-payment-main input { width: 20px; height: 20px; }
+  .ma-page .modern-payment-details summary { width: 44px; height: 44px; }
   .ma-overview-main, .ma-overview-side { display: contents; }
   .ma-balance { order: 0; }
   .ma-overview .modern-payments { order: 1; }

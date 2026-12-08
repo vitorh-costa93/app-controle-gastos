@@ -90,10 +90,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-::selection {
-  background: var(--color-primary-soft);
-}
-
 /* scrollbar - subtle */
 ::-webkit-scrollbar {
   width: 10px;

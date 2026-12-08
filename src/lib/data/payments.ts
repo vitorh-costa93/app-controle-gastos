@@ -131,8 +131,8 @@ export async function getMonthlyPayments(month: string, personId?: string) {
       const ids = new Set(occurrences.filter((item) => item.personId === personId).map((item) => item.id));
       groups = groups.map((group) => {
         const items = group.items.filter((item) => ids.has(item.id));
-        // A visão individual nunca recebe uma assinatura capaz de baixar a conta inteira.
-        return { ...group, items, amountCents: items.length ? items.reduce((sum, item) => sum + item.amountCents, 0) : null, projected: items.some((item) => item.origin === "projected"), paid: items.length > 0 && group.paid, fingerprint: "" };
+        // A assinatura continua sendo do grupo inteiro, validado novamente ao salvar.
+        return { ...group, items, amountCents: items.length ? items.reduce((sum, item) => sum + item.amountCents, 0) : null, projected: items.some((item) => item.origin === "projected"), paid: items.length > 0 && group.paid };
       });
     }
     return { ok: true as const, groups, totalCents: groups.reduce((sum, group) => sum + (group.amountCents ?? 0), 0), pendingCents: groups.reduce((sum, group) => sum + (group.paid ? 0 : group.amountCents ?? 0), 0), configuredCount: groups.filter((group) => group.items.length > 0).length };

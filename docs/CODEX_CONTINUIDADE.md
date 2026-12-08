@@ -1,7 +1,7 @@
 # Continuidade — MeuDinheiro
 
 ## Contas no celular (08/12/2026)
-- `MonthlyPaymentsPanel.tsx` torna a linha da conta um rótulo de seleção; `modern-analysis.css` amplia o toque e mantém detalhes separados no celular. Visão individual continua somente leitura para pagamentos consolidados.
+- `MonthlyPaymentsPanel.tsx` torna a linha da conta um rótulo de seleção; `modern-analysis.css` amplia o toque e mantém detalhes separados no celular. Perfis individuais também podem marcar o pagamento consolidado do grupo; o servidor valida a assinatura da conta inteira.
 - Lint e build aprovados; publicação pelo GitHub/Vercel.
 
 ## Salário sincronizado (04/12/2026)

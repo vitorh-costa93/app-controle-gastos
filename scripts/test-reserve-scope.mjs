@@ -35,7 +35,7 @@ const results = await Promise.all([undefined, "v", "j"].map((id) => getAnalysisD
 assert.deepEqual(results.map((data) => data.currentSummary.expenseCents), [33000, 10000, 23000]);
 for (const data of results) assert.equal(data.householdCategoryBreakdown[0].amountCents, 33000);
 
-const balance = { status: "ready", budget: null, accumulated: [{ referenceMonth: month }], projection: { balanceSeriesCents: [90000] } };
+const balance = { status: "ready", budget: null, accumulated: [{ referenceMonth: month, accumulatedCents: 90000 }], projection: { balanceSeriesCents: [90000] } };
 const { EmergencyReserve } = load("src/components/analise/EmergencyReserve.tsx", { "lucide-react": { Pencil: () => null, ShieldCheck: () => null }, "@/lib/utils/format": { formatCurrencyBRL: (v) => `money:${v}`, formatMonthLabel: (v) => v, toReferenceMonth: () => month } });
 let calls = [];
 const marker = (type) => function ScopeMarker(props) { return React.createElement("span", { "data-test": type, "data-person": props.personId || "casal", "data-shared": Boolean(props.shared) }); };
@@ -51,7 +51,7 @@ const { ModernOverview } = load("src/components/analise/ModernOverview.tsx", {
   "@/components/ui/CategoryIcon": { CategoryIcon: () => null },
   "@/components/ui/AdaptiveAmount": { AdaptiveAmount: () => null },
   "@/components/ui/DescriptionIcon": { DescriptionIcon: () => null },
-  "./BalanceEvolution": { BalanceEvolution: marker("evolution") }, "./nosso-mes.css": {},
+  "./PlannedCostsChart": { PlannedCostsChart: marker("planned") }, "./nosso-mes.css": {},
 });
 for (const [index, personId] of ["", "v", "j"].entries()) {
   const html = renderToStaticMarkup(React.createElement(ModernOverview, { data: results[index], transactions: [], month, personId, planning: { reserveConfig: { essentialCategoryIds: ["essential"], targetMonths: 6, targetAmountCents: null } }, onInspect() {}, onEditPlanning() {} }));
@@ -60,7 +60,7 @@ for (const [index, personId] of ["", "v", "j"].entries()) {
   assert.match(html, /45,5% da meta/);
   assert.match(html, /Casal · 2090-01/);
   assert.doesNotMatch(html, /Saldo inicial individual/);
-  assert.match(html, new RegExp(`data-test="evolution" data-person="${personId || "casal"}" data-shared="${!personId}"`));
+  assert.match(html, new RegExp(`data-test="planned" data-person="${personId || "casal"}"`));
 }
 assert.deepEqual(calls, ["", "", ""]);
-console.log("Reserva e cobertura consolidadas nos três filtros; gastos e evolução individuais preservados.");
+console.log("Reserva e cobertura consolidadas nos três filtros; gastos e filtros individuais preservados.");

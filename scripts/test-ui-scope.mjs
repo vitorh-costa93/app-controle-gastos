@@ -10,7 +10,7 @@ function load(file, imports = {}) {
   vm.runInNewContext(code, { exports, require: (name) => { if (!(name in imports)) throw Error(`Unexpected import: ${name}`); return imports[name]; }, console, Date, Map, Set });
   return exports;
 }
-const { conferenceScope } = load("src/components/analise/conference-scope.ts");
+const { conferenceScope, filterConferenceRows } = load("src/components/analise/conference-scope.ts");
 const row = (id, personId, bank, categoryId, amountCents, origin = "real", extras = {}) => ({ id, personId, bank, categoryId, amountCents, origin, considered: true, direction: "expense", referenceMonth: "2090-01", ...extras });
 const transactions = [
   row("a", "v", "nubank", "food", 42000), row("b", "v", "nubank", "food", 18000),
@@ -35,6 +35,33 @@ scope = conferenceScope(transactions, { bank: "none", category: "none", includeP
 assert.equal(scope.totalCents, 1000);
 assert.equal(conferenceScope(transactions, filters, "unknown").bankTotalCents, 0);
 console.log("✓ Conferência: pessoa, banco, categoria, reais/projetados e subtotais coerentes");
+
+const conferenceRows = [
+  row("checked", "v", "nubank", "food", 100, "real", { description: "Café da manhã", validated: true }),
+  row("unchecked", "v", "nubank", "food", 200, "real", { description: "Cafezinho", validated: false }),
+  row("missing", "v", "nubank", "food", 300, "real", { description: "Café extra" }),
+  row("future", "v", "nubank", "food", 400, "projected", { description: "Café futuro", validated: true }),
+  row("other", "v", "nubank", "food", 500, "real", { description: "Almoço", validated: true }),
+];
+const base = conferenceScope(conferenceRows, { bank: "nubank", category: "food", includeProjected: true }, "v");
+const ids = (rows) => Array.from(rows, (item) => item.id);
+for (const bank of ["nubank", "picpay"]) {
+  assert.deepEqual(ids(filterConferenceRows(base.rows, bank, "", "all")), ["checked", "unchecked", "missing", "future", "other"]);
+  assert.deepEqual(ids(filterConferenceRows(base.rows, bank, "", "validated")), ["checked", "other"]);
+  assert.deepEqual(ids(filterConferenceRows(base.rows, bank, "", "unvalidated")), ["unchecked", "missing"]);
+  assert.deepEqual(ids(filterConferenceRows(base.rows, bank, "CAFE", "validated")), ["checked"]);
+  assert.deepEqual(ids(filterConferenceRows(base.rows, bank, "café", "unvalidated")), ["unchecked", "missing"]);
+  assert.deepEqual(ids(filterConferenceRows(base.rows, bank, "cafe", "all")), ["checked", "unchecked", "missing", "future"]);
+}
+for (const bank of ["all", "none"]) {
+  assert.deepEqual(ids(filterConferenceRows(base.rows, bank, "cafe", "validated")), ["checked", "unchecked", "missing", "future"]);
+  assert.deepEqual(ids(filterConferenceRows(base.rows, bank, "", "unvalidated")), ["checked", "unchecked", "missing", "future", "other"]);
+}
+assert.equal(base.totalCents, 1500);
+assert.equal(base.bankTotalCents, 1500);
+assert.deepEqual(ids(base.rows), ["checked", "unchecked", "missing", "future", "other"]);
+assert.equal(conferenceScope(conferenceRows, { bank: "nubank", category: "food", includeProjected: true }, "v").totalCents, 1500);
+console.log("✓ Conferência: busca e validação filtram apenas a lista, preservando a base e os totais");
 
 const finance = load("src/lib/domain/finance.ts");
 const months = ["2090-01", "2090-02"];

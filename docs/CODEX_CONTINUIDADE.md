@@ -2,7 +2,8 @@
 
 ## Conferência de cartões (14/12/2026)
 - `InspectionDrawer.tsx` permite marcar registros reais como conferidos e filtrar por status nos cartões; reutiliza `transactions.validated`. Projetados permanecem somente em Todos, identificados como não conferíveis.
-- Lint, build e teste de escopo passaram; validar interação e persistência em produção após publicação.
+- Primeira publicação testada no PicPay, com a marcação de teste desfeita. Revisão em `transactions.ts`: novas despesas materializadas de projeções de cartão começam sem conferência, preservando registros existentes. A gravação exige um lançamento ativo e a lista volta a usar os dados do servidor após atualizar.
+- Lint, build, `test-ui-scope.mjs`, `test-card-validation.mjs` e `test-transaction-editor.mjs` passaram. Sem migração. Não há como distinguir marcações automáticas anteriores de conferências manuais pelo campo atual.
 
 ## Arquitetura e desempenho por perfil (14/12/2026)
 

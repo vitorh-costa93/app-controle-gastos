@@ -9,7 +9,7 @@ import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { DescriptionIcon } from "@/components/ui/DescriptionIcon";
 import { TransactionEditor } from "@/components/cadastro/TransactionEditor";
 import { MovementDetailsDialog } from "./MovementDetailsDialog";
-import { conferenceScope, type ConferenceFilters } from "./conference-scope";
+import { conferenceScope, filterConferenceRows, type ConferenceFilters } from "./conference-scope";
 import { formatCurrencyBRL, formatDateBR, formatMonthLabel } from "@/lib/utils/format";
 import "./inspection-drawer.css";
 
@@ -33,11 +33,9 @@ export function InspectionDrawer({ data, transactions, month, personId, filters,
   const bankName = filters.bank === "nubank" ? "Nubank" : filters.bank === "picpay" ? "PicPay" : "gastos";
   const title = filters.category !== "all" ? categoryName(filters.category) : bankName;
   const personName = data.people.find((p) => p.id === personId)?.name ?? "Casal";
-  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const isCard = filters.bank === "nubank" || filters.bank === "picpay";
   const isValidated = (row: MonthlyOccurrence) => validationOverrides[row.id] ?? Boolean(row.validated);
-  const rows = scope.rows.filter((row) => normalize(row.description ?? "").includes(normalize(query))
-    && (!isCard || validationFilter === "all" || (row.origin === "real" && isValidated(row) === (validationFilter === "validated"))));
+  const rows = filterConferenceRows(scope.rows, filters.bank, query, validationFilter, validationOverrides);
   const groups = scope.categories
     .filter((c) => filters.category === "all" || c.id === filters.category)
     .map((c) => ({
@@ -72,7 +70,10 @@ export function InspectionDrawer({ data, transactions, month, personId, filters,
       const result = await setTransactionValidated(row.id, next);
       if (!result.ok) { setError(result.error); return; }
       setValidationOverrides((current) => ({ ...current, [row.id]: next }));
-      try { await onChanged(); } catch { setError("Conferência salva. Não foi possível atualizar a página."); }
+      try {
+        await onChanged();
+        setValidationOverrides({});
+      } catch { setError("Conferência salva. Não foi possível atualizar a página."); }
     } catch { setError("Não foi possível atualizar a conferência. Tente novamente."); }
     finally { setValidationPending(null); }
   }

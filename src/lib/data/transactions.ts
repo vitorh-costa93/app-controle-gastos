@@ -584,7 +584,8 @@ export async function setTransactionValidated(
   validated: boolean
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = createAdminClient();
-  const { error } = await supabase.from("transactions").update({ validated }).eq("id", id);
+  const { error } = await supabase.from("transactions").update({ validated })
+    .eq("id", id).is("deleted_at", null).select("id").single();
   if (error) {
     console.error("setTransactionValidated failed:", error);
     return { ok: false, error: "Não foi possível atualizar a validação." };
@@ -774,6 +775,8 @@ export async function updateProjectedRecurrenceWithScope(
   };
 
   const nowIso = new Date().toISOString();
+  // Materializar uma projeção do cartão não equivale a conferir a despesa.
+  const initiallyValidated = !(input.bank && input.direction === "expense");
   const syntheticTransaction: Transaction = {
     id: ruleId,
     bank: input.bank ?? null,
@@ -789,7 +792,7 @@ export async function updateProjectedRecurrenceWithScope(
     amountCents: input.amountCents,
     description: input.description,
     considered: input.considered,
-    validated: true,
+    validated: initiallyValidated,
     source: "manual",
     aiConfidence: null,
     recurrenceRuleId: input.fixedVariable === "fixed" ? ruleId : null,
@@ -816,7 +819,7 @@ export async function updateProjectedRecurrenceWithScope(
             ...patch,
             recurrence_rule_id: input.fixedVariable === "fixed" ? ruleId : null,
             source: "manual",
-            validated: true,
+            validated: initiallyValidated,
           })
           .select("*")
           .single();
@@ -917,7 +920,7 @@ export async function updateProjectedRecurrenceWithScope(
         ...patch,
         recurrence_rule_id: null,
         source: "manual",
-        validated: true,
+        validated: initiallyValidated,
       });
     }
   } else {

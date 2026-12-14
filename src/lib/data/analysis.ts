@@ -3,7 +3,7 @@
 import { getEstimatedExpenseOccurrences } from "./estimates";
 import { listAllTransactions, listConsideredTransactionsInRange, listTransactionsForMonth } from "./transactions";
 import { listActiveRecurrenceRules } from "./recurrence";
-import { listPeople, listCategories, listTransactionTypes, listAllCategories } from "./reference";
+import { listPeople, listTransactionTypes, listAllCategories } from "./reference";
 import { getSalaryProjectionOccurrences } from "./salary";
 import { buildMonthOccurrences, monthRange } from "@/lib/domain/recurrence";
 import { summarizeMonth, breakdownByCategory, breakdownByKey } from "@/lib/domain/finance";
@@ -70,24 +70,28 @@ export async function getAnalysisData(month: string, personId?: string): Promise
 /** `personId` restringe tudo (KPIs, gráficos, breakdowns) a uma única pessoa — "ver o todo" quando omitido. */
 async function computeAnalysisData(month: string, personId?: string): Promise<AnalysisData> {
   const from12 = addMonths(month, -11);
-  const [allRules, people, categories, allCategories, types] = await Promise.all([
+  const months = monthRange(from12, month);
+  const futureMonths = monthRange(addMonths(month, 1), addMonths(month, 5));
+  const [allRules, people, allCategories, types, allTransactions, futureAll] = await Promise.all([
     listActiveRecurrenceRules(),
     listPeople(),
-    listCategories(),
     listAllCategories(),
     listTransactionTypes(),
+    listConsideredTransactionsInRange(from12, month),
+    listConsideredTransactionsInRange(futureMonths[0], futureMonths[futureMonths.length - 1]),
   ]);
+  const categories = allCategories.filter((c) => c.active);
   const rules = personId ? allRules.filter((r) => r.personId === personId) : allRules;
-  const allTransactions = await listConsideredTransactionsInRange(from12, month);
   const transactions = personId ? allTransactions.filter((t) => t.personId === personId) : allTransactions;
-  const months = monthRange(from12, month);
 
-  // Preenche meses futuros sem lançamento real com o salário variável projetado
-  // (dias úteis) — senão Análise simplesmente não via essa receita nesses meses.
-  const salaryByMonth = await getSalaryProjectionOccurrences(months, people, types, allTransactions, personId);
-  // Gastos estimados (média dos 2 últimos meses fechados): só de dois meses à frente em diante; o mês seguinte ao atual
-  // fica só com o real aqui (a estimativa dele vale só na Simulação).
-  const estimatesByMonth = await getEstimatedExpenseOccurrences(months, "analysis", allTransactions);
+  // Ambas as projeções conferem os lançamentos reais por mês. Uma leitura de cada
+  // fonte atende ao histórico e aos compromissos futuros, inclusive para o casal.
+  const projectionMonths = [...months, ...futureMonths];
+  const projectionTransactions = [...allTransactions, ...futureAll];
+  const [salaryByMonth, estimatesByMonth] = await Promise.all([
+    getSalaryProjectionOccurrences(projectionMonths, people, types, projectionTransactions, personId),
+    getEstimatedExpenseOccurrences(projectionMonths, "analysis", projectionTransactions),
+  ]);
   const estimatesFor = (estimates: Map<string, MonthlyOccurrence[]>, m: string) =>
     (estimates.get(m) ?? []).filter((o) => !personId || o.personId === personId);
   const withSalary = (m: string, occ: MonthlyOccurrence[]) => [
@@ -103,7 +107,7 @@ async function computeAnalysisData(month: string, personId?: string): Promise<An
   const currentSummary = summaries[summaries.length - 1];
   const previousSummary = summaries.length > 1 ? summaries[summaries.length - 2] : null;
 
-  const currentOccurrences = withSalary(month, buildMonthOccurrences(month, transactions, rules));
+  const currentOccurrences = occurrencesByMonth[occurrencesByMonth.length - 1];
   const categoryBreakdown = breakdownByCategory(currentOccurrences, "expense");
   // Reutiliza as fontes já carregadas; a reserva é sempre compartilhada pelo casal.
   const householdCategoryBreakdown = personId ? breakdownByCategory([
@@ -115,25 +119,11 @@ async function computeAnalysisData(month: string, personId?: string): Promise<An
   const personBreakdown = breakdownByKey(currentOccurrences, "personId", "expense");
 
   // Compromissos já assumidos: o mês selecionado + os próximos 5 (fixos e parcelas já lançadas).
-  const futureMonths = monthRange(addMonths(month, 1), addMonths(month, 5));
-  const futureAll = await listConsideredTransactionsInRange(futureMonths[0], futureMonths[futureMonths.length - 1]);
   const futureTransactions = personId ? futureAll.filter((t) => t.personId === personId) : futureAll;
-  const futureSalary = await getSalaryProjectionOccurrences(
-    futureMonths,
-    people,
-    types,
-    [...allTransactions, ...futureAll],
-    personId
-  );
-  const futureEstimates = await getEstimatedExpenseOccurrences(futureMonths, "analysis", futureAll);
   const commitments = [
     computeCommitment(month, currentOccurrences),
     ...futureMonths.map((m) =>
-      computeCommitment(m, [
-        ...buildMonthOccurrences(m, futureTransactions, rules),
-        ...(futureSalary.get(m) ?? []),
-        ...estimatesFor(futureEstimates, m),
-      ])
+      computeCommitment(m, withSalary(m, buildMonthOccurrences(m, futureTransactions, rules)))
     ),
   ];
 
@@ -152,7 +142,7 @@ async function computeAnalysisData(month: string, personId?: string): Promise<An
   });
 
   const usedCategoryIds = new Set(
-    [...allTransactions, ...futureAll].map((t) => t.categoryId).filter((id): id is string => Boolean(id))
+    projectionTransactions.map((t) => t.categoryId).filter((id): id is string => Boolean(id))
   );
   const monthsWithData = summaries.filter((s) => s.incomeCents > 0 || s.expenseCents > 0).length;
 

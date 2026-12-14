@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnalysisData, fetchAnalysisPageData } from "@/lib/data/analysis";
 import { MonthlyOccurrence } from "@/types/domain";
 import { MonthSelector } from "./MonthSelector";
 import { PersonFilter } from "./PersonFilter";
 import { PivotTable } from "./PivotTable";
-import { useInterface } from "@/components/layout/InterfaceProvider";
+import { monthCache } from "./month-cache";
 import { ModernOverview } from "./ModernOverview";
 import { addMonths } from "@/lib/utils/format";
 import { ConferencePanel } from "./ConferencePanel";
@@ -25,34 +25,36 @@ const TABS: { key: AnalysisTab; label: string }[] = [
 ];
 
 export function AnalisePageClient({
+  initialPlanning,
   initialMonth,
   initialPersonId,
   initialData,
   initialTransactions,
 }: {
+  initialPlanning: PlanningData | null;
   initialMonth: string;
   initialPersonId: string;
   initialData: AnalysisData;
   initialTransactions: MonthlyOccurrence[];
 }) {
-  const { isModern } = useInterface();
+  const [cache] = useState(() => monthCache(fetchAnalysisPageData));
   const [tab, setTab] = useState<AnalysisTab>("overview");
   const [conferenceFilters, setConferenceFilters] = useState<ConferenceFilters>({ bank: "all", category: "all", includeProjected: false });
   const [detailScope, setDetailScope] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [planning, setPlanning] = useState<PlanningData | null>(null);
+  const [planning, setPlanning] = useState<PlanningData | null>(initialPlanning);
   const [planningError, setPlanningError] = useState(false);
   const [planningRetry, setPlanningRetry] = useState(0);
   const [planningMode, setPlanningMode] = useState<"limits" | "reserve" | null>(null);
   const [planningReserveCents, setPlanningReserveCents] = useState<number | null>(null);
   const [inspection, setInspection] = useState<ConferenceFilters | null>(null);
   useEffect(() => {
-    if (!isModern) return;
+    if (initialPlanning) return;
     let active = true;
     setPlanningError(false);
     getPlanning().then((result) => { if (active) setPlanning(result); }).catch(() => { if (active) setPlanningError(true); });
     return () => { active = false; };
-  }, [isModern, planningRetry]);
+  }, [initialPlanning, planningRetry]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const nextTab = params.get("view");
@@ -74,28 +76,43 @@ export function AnalisePageClient({
   const [data, setData] = useState(initialData);
   const [monthTransactions, setMonthTransactions] = useState(initialTransactions);
   const [pivotRefreshKey, setPivotRefreshKey] = useState(0);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, setPending] = useState(false);
+  const [stale, setStale] = useState(false);
 
   // Guarda contra corrida: se o usuário clicar em "próximo mês" várias vezes rápido,
   // só o resultado da navegação mais recente pode atualizar a tela.
   const requestIdRef = useRef(0);
 
+  useEffect(() => {
+    cache.clear();
+    cache.save(initialMonth, initialPersonId, { data: initialData, transactions: initialTransactions });
+  }, [cache, initialMonth, initialPersonId, initialData, initialTransactions]);
+
   function navigate(nextMonth: string, nextPersonId: string) {
     setInspection(null); setPlanningMode(null); setPlanningReserveCents(null);
     setLoadError(null);
+    setStale(false);
     setMonth(nextMonth);
     setPersonId(nextPersonId);
 
     const requestId = ++requestIdRef.current;
-
-    startTransition(async () => {
-      try {
-        const { data: nextData, transactions: nextTransactions } = await fetchAnalysisPageData(nextMonth, nextPersonId || undefined);
-        if (requestIdRef.current !== requestId) return;
-        setData(nextData); setMonthTransactions(nextTransactions);
-      } catch {
-        if (requestIdRef.current === requestId) setLoadError("Não foi possível carregar este mês. Atualize para tentar novamente.");
-      }
+    const cached = cache.read(nextMonth, nextPersonId);
+    setPending(!cached);
+    if (cached) {
+      setData(cached.data);
+      setMonthTransactions(cached.transactions);
+    }
+    // Mesmo com resposta local, reconcilia o salário externo em segundo plano.
+    cache.load(nextMonth, nextPersonId).then((result) => {
+      if (requestIdRef.current !== requestId) return;
+      setData(result.data);
+      setMonthTransactions(result.transactions);
+      setPending(false);
+    }).catch(() => {
+      if (requestIdRef.current !== requestId) return;
+      setPending(false);
+      if (cached) setStale(true);
+      else setLoadError("Não foi possível carregar este mês. Atualize para tentar novamente.");
     });
 
     const params = new URLSearchParams(window.location.search);
@@ -107,21 +124,25 @@ export function AnalisePageClient({
   // Recarrega o mês atual (ex.: depois de marcar lançamentos como planejados em "Fora do planejado").
   async function refreshCurrent() {
     const requestId = ++requestIdRef.current;
-    const { data: nextData, transactions: nextTransactions } = await fetchAnalysisPageData(month, personId || undefined);
+    cache.clear();
+    setStale(false);
+    const { data: nextData, transactions: nextTransactions } = await cache.load(month, personId);
     if (requestIdRef.current !== requestId) return;
     setData(nextData);
     setMonthTransactions(nextTransactions);
     setPivotRefreshKey((key) => key + 1);
   }
 
-  // Pré-aquece o cache dos meses vizinhos em segundo plano — assim, na maioria das
-  // vezes, clicar em "anterior"/"próximo" acha o resultado já pronto no servidor.
   useEffect(() => {
-    const neighbors = [addMonths(month, -1), addMonths(month, 1)];
-    neighbors.forEach((m) => {
-      fetchAnalysisPageData(m, personId || undefined).catch(() => {});
-    });
-  }, [month, personId]);
+    if (isPending || loadError) return;
+    const timer = setTimeout(() => {
+      for (const offset of [-1, 1]) {
+        const neighbor = addMonths(month, offset);
+        if (!cache.read(neighbor, personId)) cache.load(neighbor, personId).catch(() => {});
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [cache, month, personId, isPending, loadError]);
 
   const personName = data.people.find((person) => person.id === personId)?.name ?? "Casal";
 
@@ -130,6 +151,7 @@ export function AnalisePageClient({
       <div className="ma-page-toolbar"><MonthSelector month={month} onChange={(m) => navigate(m, personId)} isPending={isPending} /><span>{personId ? `Somente lançamentos de ${personName}` : "Visão consolidada do casal"}</span></div>
       <div className="ma-navigation"><nav aria-label="Áreas da análise">{TABS.map((item) => <button key={item.key} type="button" aria-current={tab === item.key ? "page" : undefined} className={tab === item.key ? "is-active" : ""} onClick={() => changeView(item.key)}>{item.label}</button>)}</nav><PersonFilter people={data.people} personId={personId} onChange={(p) => navigate(month, p)} isPending={isPending} /></div>
 
+      {stale && <div role="alert">Mostrando dados anteriores. <button className="ma-text-link" onClick={() => navigate(month, personId)}>Tentar atualizar</button></div>}
       {loadError ? <div className="ma-panel" role="alert"><p>{loadError}</p><button type="button" className="ma-text-link" onClick={() => navigate(month, personId)}>Atualizar mês</button></div> : (isPending || data.month !== month) ? <div className="ma-panel ma-loading" role="status">Carregando dados de {personName}…</div> : (
         <div className={"flex min-w-0 flex-col gap-6 transition-opacity" + (isPending ? " opacity-60" : "")}>
           {tab === "overview" && (planningError ? <div className="ma-panel" role="alert">Não foi possível carregar os limites e a reserva. <button className="ma-text-link" type="button" onClick={() => setPlanningRetry((v) => v + 1)}>Tentar novamente</button></div> : planning ? <ModernOverview data={data} transactions={monthTransactions} month={month} personId={personId} planning={planning} onEditPlanning={(mode, reserveCents) => { setPlanningMode(mode); setPlanningReserveCents(reserveCents ?? null); }} onInspect={(bank, category, projected = false) => setInspection({ bank, category, includeProjected: projected })} onChanged={refreshCurrent} /> : <div className="ma-panel" role="status">Carregando visão do mês…</div>)}

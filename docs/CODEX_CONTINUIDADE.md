@@ -1,5 +1,9 @@
 # Continuidade — MeuDinheiro
 
+## Conferência de cartões (14/12/2026)
+- `InspectionDrawer.tsx` permite marcar registros reais como conferidos e filtrar por status nos cartões; reutiliza `transactions.validated`. Projetados permanecem somente em Todos, identificados como não conferíveis.
+- Lint, build e teste de escopo passaram; validar interação e persistência em produção após publicação.
+
 ## Arquitetura e desempenho por perfil (14/12/2026)
 
 - A Visão do mês recebe os perfis do casal e de cada pessoa na mesma resposta. A troca é local. A reserva é compartilhada. Custos e contas reaproveitam a leitura familiar. Uma ação em conta continua validando o grupo completo no servidor.

@@ -1,21 +1,11 @@
 # Continuidade — MeuDinheiro
 
-## Análise e navegação móvel (14/12/2026)
+## Arquitetura e desempenho por perfil (14/12/2026)
 
-- A Análise descartava as respostas dos meses adjacentes. Agora a tela guarda até seis combinações de mês e pessoa em memória por até 60 segundos, compartilha pedidos em andamento e consulta novamente ao navegar. Se a atualização falhar, exibe aviso. Uma alteração que chama refreshCurrent limpa o conjunto.
-- Planejamento começa junto com a sincronização salarial. O cálculo mensal agrupa leituras independentes e compartilha projeções entre histórico e futuro. A abertura inicial ainda aguarda o salário real.
-- Vidro restrito à barra inferior, com fundo sólido alternativo. Conferir no celular a área segura, o último lançamento e a indicação da rota ativa.
-- Teste em PRD passando ao próximo mês, voltando e alternando entre casal e pessoa. Editar um lançamento e conferir o total ao retornar. Medir separadamente abertura fria e retorno com cache.
-
-### Melhorias propostas por prioridade
-
-| Ordem | Fluxo | Entrega e critério de aceite |
-| --- | --- | --- |
-| P0 | Abertura e troca de mês | Medir do toque até os valores visíveis e até a reconciliação, sem registrar valores ou identificadores. Separar p50/p95 por acerto de cache, rede e sincronização salarial. Meta inicial de 100 ms para exibir mês em memória. |
-| P1 | Salário | Exibir horário da última sincronização bem-sucedida e opção de repetir em caso de falha. Evitar sincronizações simultâneas da mesma competência sem perder atualizações do dashboard-psi. |
-| P1 | Conferência | Oferecer uma fila única de possíveis duplicatas, itens sem categoria e divergências entre previsto e realizado. Após corrigir um item, manter filtros e posição. |
-| P2 | Planejamento | Mostrar quanto ainda pode gastar por dia até o fim do mês, descontando compromissos uma única vez. Abrir a memória de cálculo com gastos reais e projetados separados. |
-| P2 | Simulação | Comparar cenário atual e alternativa lado a lado, destacando o primeiro mês em déficit e o efeito na reserva, sem gravar lançamentos. |
+- A Visão do mês recebe os perfis do casal e de cada pessoa na mesma resposta. A troca é local. A reserva é compartilhada. Custos e contas reaproveitam a leitura familiar. Uma ação em conta continua validando o grupo completo no servidor.
+- O cache da tela guarda três meses em memória. A troca de perfil após 60 segundos dispara conferência em segundo plano. O horário do salário indica a confirmação do dashboard-psi. Uma falha mantém a alternativa manual e não recebe horário de sucesso.
+- Cadastro → Pontos de atenção consolida duplicatas, despesas sem categoria e diferenças verificáveis em recorrências. Comparador em /comparador.html é uma demonstração isolada com valores fictícios.
+- [Avaliação da arquitetura e prioridades](ARQUITETURA.md). Orçamento diário retirado do plano.
 
 ## Destaque de seleção (08/12/2026)
 - Removida a cor global de seleção quase branca em `globals.css`; o navegador usa seu destaque padrão, inclusive em campos de pop-ups. Ctrl+Shift+setas foi verificado na descrição, moeda e parcelas; conferir no Chrome do usuário.

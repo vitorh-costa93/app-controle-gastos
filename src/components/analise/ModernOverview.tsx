@@ -18,8 +18,8 @@ import "./nosso-mes.css";
 const colors = ["#397ff4", "#24c65a", "#f56e92", "#ff9c32", "#a668f5", "#16a6b5", "#e56f47", "#78849e"];
 const money = formatCurrencyBRL;
 
-export function ModernOverview({ data, transactions, month, personId, onInspect, planning, onEditPlanning, onChanged }: {
-  data: AnalysisData; transactions: MonthlyOccurrence[]; month: string; personId: string;
+export function ModernOverview({ refreshKey, data, transactions, month, personId, onInspect, planning, onEditPlanning, onChanged }: {
+  refreshKey: number; data: AnalysisData; transactions: MonthlyOccurrence[]; month: string; personId: string;
   onInspect: (bank: string, category: string, projected?: boolean) => void;
   planning: PlanningData; onEditPlanning: (mode: "limits" | "reserve", reserveCents?: number | null) => void;
   onChanged: () => Promise<void>;
@@ -32,7 +32,7 @@ export function ModernOverview({ data, transactions, month, personId, onInspect,
   const breakdown = [...data.categoryBreakdown].sort((a, b) => b.amountCents - a.amountCents);
   const totalForRing = breakdown.reduce((sum, category) => sum + Math.max(0, category.amountCents), 0);
   const expenses = transactions.filter((item) => item.considered && item.direction === "expense");
-  const balance = useBalanceProjection("", data);
+  const balance = useBalanceProjection("", refreshKey);
   const essential = data.householdCategoryBreakdown.filter((item) => item.categoryId && planning.reserveConfig.essentialCategoryIds.includes(item.categoryId)).reduce((sum, item) => sum + item.amountCents, 0);
   let offset = 0;
 
@@ -63,7 +63,7 @@ export function ModernOverview({ data, transactions, month, personId, onInspect,
       <p className="nm-footnote">Totais já incluídos nos gastos.</p>
     </section>
 
-    <PlannedCostsChart month={month} personId={personId} personName={personName} data={data} onChanged={onChanged} refreshKey={data} />
-    <MonthlyPaymentsPanel key={`${month}|${personId}`} month={month} personId={personId} personName={personName} />
+    <PlannedCostsChart key={month} month={month} personId={personId} personName={personName} data={data} onChanged={onChanged} refreshKey={refreshKey} />
+    <MonthlyPaymentsPanel key={month} refreshKey={refreshKey} month={month} personId={personId} personName={personName} />
   </div>;
 }

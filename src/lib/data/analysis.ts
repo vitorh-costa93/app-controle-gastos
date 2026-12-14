@@ -64,11 +64,10 @@ export interface AnalysisData {
  * não só depois de até 5 minutos.
  */
 export async function getAnalysisData(month: string, personId?: string): Promise<AnalysisData> {
-  return computeAnalysisData(month, personId);
+  return computeAnalysisData(await loadAnalysisSources(month, personId), personId);
 }
 
-/** `personId` restringe tudo (KPIs, gráficos, breakdowns) a uma única pessoa — "ver o todo" quando omitido. */
-async function computeAnalysisData(month: string, personId?: string): Promise<AnalysisData> {
+async function loadAnalysisSources(month: string, personId?: string) {
   const from12 = addMonths(month, -11);
   const months = monthRange(from12, month);
   const futureMonths = monthRange(addMonths(month, 1), addMonths(month, 5));
@@ -81,9 +80,6 @@ async function computeAnalysisData(month: string, personId?: string): Promise<An
     listConsideredTransactionsInRange(futureMonths[0], futureMonths[futureMonths.length - 1]),
   ]);
   const categories = allCategories.filter((c) => c.active);
-  const rules = personId ? allRules.filter((r) => r.personId === personId) : allRules;
-  const transactions = personId ? allTransactions.filter((t) => t.personId === personId) : allTransactions;
-
   // Ambas as projeções conferem os lançamentos reais por mês. Uma leitura de cada
   // fonte atende ao histórico e aos compromissos futuros, inclusive para o casal.
   const projectionMonths = [...months, ...futureMonths];
@@ -92,12 +88,29 @@ async function computeAnalysisData(month: string, personId?: string): Promise<An
     getSalaryProjectionOccurrences(projectionMonths, people, types, projectionTransactions, personId),
     getEstimatedExpenseOccurrences(projectionMonths, "analysis", projectionTransactions),
   ]);
-  const estimatesFor = (estimates: Map<string, MonthlyOccurrence[]>, m: string) =>
-    (estimates.get(m) ?? []).filter((o) => !personId || o.personId === personId);
+  return {
+    month, months, futureMonths, allRules, people, categories, allCategories, types,
+    allTransactions, futureAll, projectionTransactions, salaryByMonth, estimatesByMonth,
+  };
+}
+
+function computeAnalysisData(
+  sources: Awaited<ReturnType<typeof loadAnalysisSources>>,
+  personId?: string
+): AnalysisData {
+  const {
+    month, months, futureMonths, allRules, people, categories, allCategories, types,
+    allTransactions, futureAll, projectionTransactions, salaryByMonth, estimatesByMonth,
+  } = sources;
+  const rules = personId ? allRules.filter((r) => r.personId === personId) : allRules;
+  const transactions = personId ? allTransactions.filter((t) => t.personId === personId) : allTransactions;
+
+  const projectionsFor = (projections: Map<string, MonthlyOccurrence[]>, m: string) =>
+    (projections.get(m) ?? []).filter((o) => !personId || o.personId === personId);
   const withSalary = (m: string, occ: MonthlyOccurrence[]) => [
     ...occ,
-    ...(salaryByMonth.get(m) ?? []),
-    ...estimatesFor(estimatesByMonth, m),
+    ...projectionsFor(salaryByMonth, m),
+    ...projectionsFor(estimatesByMonth, m),
   ];
 
   const occurrencesByMonth = months.map((m) => withSalary(m, buildMonthOccurrences(m, transactions, rules)));
@@ -171,13 +184,20 @@ async function computeAnalysisData(month: string, personId?: string): Promise<An
   };
 }
 
-/**
- * Combina os dois fetches do "caminho rápido" (KPIs/gráficos + tabela detalhada) numa
- * única ida ao servidor — usada pela troca de mês/pessoa client-side em Análise, pra
- * não pagar 3 round-trips (um por chamada) numa navegação que precisa parecer instantânea.
- * Função async simples (não embrulhada em unstable_cache) de propósito: é o alvo direto
- * de uma Server Action chamada do client, e precisa ter essa forma pro Next reconhecer.
- */
+/** Uma única leitura das fontes do mês para alternar entre casal e pessoas sem nova ida ao servidor. */
+export async function fetchAnalysisProfiles(month: string): Promise<{
+  profiles: Record<string, { data: AnalysisData; transactions: MonthlyOccurrence[] }>;
+}> {
+  const [sources, real] = await Promise.all([loadAnalysisSources(month), listTransactionsForMonth(month)]);
+  const ids = ["", ...sources.people.map((person) => person.id)];
+  const profiles = Object.fromEntries(ids.map((id) => {
+    const data = computeAnalysisData(sources, id);
+    const rows = id ? real.filter((row) => row.personId === id) : real;
+    return [id, { data, transactions: buildMovementRows(rows, data.projectedOccurrences) }];
+  }));
+  return { profiles };
+}
+
 export async function fetchAnalysisPageData(
   month: string,
   personId?: string

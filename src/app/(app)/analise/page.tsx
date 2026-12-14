@@ -2,8 +2,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 import { getPlanning } from "@/lib/data/planning";
-import { fetchAnalysisPageData } from "@/lib/data/analysis";
-import { syncSalaryIncomeTransactions } from "@/lib/data/salary";
+import { syncedAnalysis } from "@/lib/data/synced-analysis";
 import { toReferenceMonth, addMonths } from "@/lib/utils/format";
 import { AnalisePageClient } from "@/components/analise/AnalisePageClient";
 
@@ -20,18 +19,18 @@ export default async function AnalisePage({
   // Antes de calcular os KPIs: reflete no lançamento real de Salário qualquer atualização
   // do dashboard-psi, mesmo em mês já fechado — sem isso, a Análise prioriza o lançamento
   // real e ele fica preso no valor de quando foi criado, ignorando o psi mudar depois.
-  const planning = getPlanning().catch(() => null);
-  await syncSalaryIncomeTransactions();
-
-  const { data, transactions } = await fetchAnalysisPageData(month, personId || undefined);
+  const [planning, { snapshot, checkedAt }] = await Promise.all([
+    getPlanning().catch(() => null),
+    syncedAnalysis(month),
+  ]);
 
   return (
     <AnalisePageClient
-      initialPlanning={await planning}
+      initialPlanning={planning}
       initialMonth={month}
-      initialPersonId={personId}
-      initialData={data}
-      initialTransactions={transactions}
+      initialPersonId={Object.hasOwn(snapshot.profiles, personId) ? personId : ""}
+      initialSnapshot={snapshot}
+      initialCheckedAt={checkedAt}
     />
   );
 }

@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 // do timeout padrão da função serverless com muitas imagens de uma vez.
 export const maxDuration = 60;
 
-import { listAllTransactions } from "@/lib/data/transactions";
+import { listAllTransactions, listTransactionsForMonth } from "@/lib/data/transactions";
 import { listPeople, listCategories, listTransactionTypes } from "@/lib/data/reference";
 import { listActiveRecurrenceRules } from "@/lib/data/recurrence";
 import { listInstallmentGroups } from "@/lib/data/installments";
@@ -12,7 +12,7 @@ import { syncSalaryIncomeTransactions } from "@/lib/data/salary";
 import { CadastroPageClient } from "@/components/cadastro/CadastroPageClient";
 import { RecorrenciasView } from "@/components/recorrencias/RecorrenciasView";
 import { AtencaoView } from "@/components/atencao/AtencaoView";
-import { listDuplicatePairs } from "@/lib/data/duplicates";
+import { listAttention } from "@/lib/data/duplicates";
 import { buildMonthRows } from "@/lib/domain/month-rows";
 
 export default async function CadastroPage({
@@ -56,12 +56,12 @@ export default async function CadastroPage({
     );
   }
 
+  const month = typeof sp.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month) ? sp.month : undefined;
   if (sp.tab === "atencao") {
-    const pairs = await listDuplicatePairs();
-    return <AtencaoView pairs={personId ? pairs.filter((pair) => pair.original.personId === personId && pair.suspect.personId === personId) : pairs} people={people} categories={categories} />;
+    const review = await listAttention(recurrenceRules, month, personId);
+    return <AtencaoView review={review} month={month} personId={personId} people={people} categories={categories} />;
   }
 
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : undefined;
   const filters = {
     personId,
     direction: sp.direction === "income" || sp.direction === "expense" ? sp.direction : undefined,
@@ -70,7 +70,7 @@ export default async function CadastroPage({
       sp.fixedVariable === "fixed" || sp.fixedVariable === "variable" ? sp.fixedVariable : undefined,
   } as const;
 
-  const allTransactions = await listAllTransactions();
+  const allTransactions = month ? await listTransactionsForMonth(month) : await listAllTransactions();
   const transactions = allTransactions.filter((t) =>
     (!month || t.referenceMonth === month) &&
     (!filters.personId || t.personId === filters.personId) &&

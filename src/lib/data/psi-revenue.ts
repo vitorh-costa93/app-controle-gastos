@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 
 /**
  * "Valor Recebido" mensal do dashboard-psi (consultório da Jaqueline), lido direto do Supabase
@@ -104,24 +105,32 @@ async function fetchMonthlyRevenueBreakdown(): Promise<Record<string, PsiRevenue
   return byMonth;
 }
 
-/**
- * Valor recebido por mês ("YYYY-MM" → centavos), só meses com valor > 0. Falha silenciosa → {}.
- * Busca direto no Supabase do dashboard-psi a cada chamada (sem cache): atualizações de lá
- * precisam aparecer aqui na hora, não só depois de alguns minutos.
- */
-export async function getPsiMonthlyRevenueCents(): Promise<Record<string, number>> {
-  if (!isPsiRevenueConfigured()) return {};
+// Uma leitura por renderização, compartilhada entre sincronização, projeção e diagnóstico.
+// O cache do React expira no fim do pedido. Os fetches continuam com no-store.
+const readBreakdown = cache(fetchMonthlyRevenueBreakdown);
+
+export async function readPsiRevenue(): Promise<
+  { status: "ready"; months: Record<string, number> } | { status: "disabled" | "error" }
+> {
+  if (!isPsiRevenueConfigured()) return { status: "disabled" };
   try {
-    const all = await fetchMonthlyRevenueBreakdown();
-    return Object.fromEntries(
+    const all = await readBreakdown();
+    const months = Object.fromEntries(
       Object.entries(all)
         .map(([month, b]) => [month, b.sessionsCents + b.wellzWeeklyCents + b.wellzHistoryCents] as const)
         .filter(([, cents]) => cents > 0)
     );
+    return { status: "ready", months };
   } catch (error) {
     console.error("getPsiMonthlyRevenueCents failed:", error);
-    return {};
+    return { status: "error" };
   }
+}
+
+/** As projeções mantêm a alternativa manual se o dashboard estiver indisponível. */
+export async function getPsiMonthlyRevenueCents(): Promise<Record<string, number>> {
+  const result = await readPsiRevenue();
+  return result.status === "ready" ? result.months : {};
 }
 
 /** Mesmo dado de getPsiMonthlyRevenueCents, mas com o total de cada mês aberto por fonte
@@ -129,7 +138,7 @@ export async function getPsiMonthlyRevenueCents(): Promise<Record<string, number
 export async function getPsiMonthlyRevenueBreakdown(): Promise<Record<string, PsiRevenueBreakdown>> {
   if (!isPsiRevenueConfigured()) return {};
   try {
-    return await fetchMonthlyRevenueBreakdown();
+    return await readBreakdown();
   } catch (error) {
     console.error("getPsiMonthlyRevenueBreakdown failed:", error);
     return {};

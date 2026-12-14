@@ -2,7 +2,9 @@
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { DuplicatePair, findDuplicatePairs, pairKey } from "@/lib/domain/duplicates";
+import { buildAttention } from "@/lib/domain/attention";
+import type { RecurrenceRule } from "@/types/domain";
+import { findDuplicatePairs, pairKey } from "@/lib/domain/duplicates";
 import { deleteTransaction, listAllTransactions } from "./transactions";
 
 const APPROVALS_KEY = "duplicate_approvals";
@@ -17,10 +19,10 @@ async function readApprovals(): Promise<string[]> {
   return (data.value as unknown[]).filter((v): v is string => typeof v === "string");
 }
 
-/** Lançamentos que parecem duplicados e ainda não foram revisados. */
-export async function listDuplicatePairs(): Promise<DuplicatePair[]> {
+/** A central usa uma única leitura do histórico para todas as verificações. */
+export async function listAttention(rules: RecurrenceRule[], month?: string, personId?: string) {
   const [transactions, approved] = await Promise.all([listAllTransactions(), readApprovals()]);
-  return findDuplicatePairs(transactions, new Set(approved));
+  return buildAttention(transactions, findDuplicatePairs(transactions, new Set(approved)), rules, month, personId);
 }
 
 /** "Não é duplicado": mantém os dois lançamentos e não volta a avisar sobre este par. */

@@ -8,7 +8,7 @@ import { listConsideredTransactionsInRange } from "./transactions";
 import { listActiveRecurrenceRules } from "./recurrence";
 import { listAllCategories } from "./reference";
 import { buildMonthOccurrences } from "@/lib/domain/recurrence";
-import { buildPaymentGroups, isCardMethod, normalizeOrganization, PAYMENT_METHODS, resolveOrganization, type PaymentOrganization, type PaymentProfile, type PaymentTarget } from "@/lib/domain/payments";
+import { buildPaymentGroups, scopePaymentGroups, isCardMethod, normalizeOrganization, PAYMENT_METHODS, resolveOrganization, type PaymentOrganization, type PaymentProfile, type PaymentTarget } from "@/lib/domain/payments";
 import type { MonthlyOccurrence } from "@/types/domain";
 
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -127,14 +127,7 @@ export async function getMonthlyPayments(month: string, personId?: string) {
       const stored = paidRows.find((row) => row.key === `payment_paid:${month}:${group.id}`)?.value as { paid?: boolean; fingerprint?: string } | undefined;
       group.paid = group.items.length > 0 && stored?.paid === true && stored.fingerprint === group.fingerprint;
     }
-    if (personId) {
-      const ids = new Set(occurrences.filter((item) => item.personId === personId).map((item) => item.id));
-      groups = groups.map((group) => {
-        const items = group.items.filter((item) => ids.has(item.id));
-        // A assinatura continua sendo do grupo inteiro, validado novamente ao salvar.
-        return { ...group, items, amountCents: items.length ? items.reduce((sum, item) => sum + item.amountCents, 0) : null, projected: items.some((item) => item.origin === "projected"), paid: items.length > 0 && group.paid };
-      });
-    }
+    groups = scopePaymentGroups(groups, personId);
     return { ok: true as const, groups, totalCents: groups.reduce((sum, group) => sum + (group.amountCents ?? 0), 0), pendingCents: groups.reduce((sum, group) => sum + (group.paid ? 0 : group.amountCents ?? 0), 0), configuredCount: groups.filter((group) => group.items.length > 0).length };
   } catch { return { ok: false as const, error: "Não foi possível carregar as contas deste mês. Tente novamente." }; }
 }

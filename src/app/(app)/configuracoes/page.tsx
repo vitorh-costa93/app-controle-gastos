@@ -9,7 +9,7 @@ import {
   createTransactionType,
 } from "@/lib/data/reference";
 import { listEffectiveSalaryEntries, syncSalaryIncomeTransactions } from "@/lib/data/salary";
-import { getPsiMonthlyRevenueBreakdown } from "@/lib/data/psi-revenue";
+import { getPsiMonthlyRevenueBreakdown, type PsiRevenueBreakdown } from "@/lib/data/psi-revenue";
 import { getStartingBalance, getFixedSalaryTaxAmountCents } from "@/lib/data/settings";
 import { findVariableSalaryPerson, findFixedSalaryPerson } from "@/lib/domain/salary";
 import { addMonths } from "@/lib/utils/format";
@@ -39,8 +39,10 @@ export default async function ConfiguracoesPage() {
 
   const variableSalaryPerson = findVariableSalaryPerson(people);
   const fixedSalaryPerson = findFixedSalaryPerson(people);
-  const salaryEntries = variableSalaryPerson ? await listEffectiveSalaryEntries(variableSalaryPerson.id) : [];
-  const psiBreakdownByPsiMonth = variableSalaryPerson ? await getPsiMonthlyRevenueBreakdown() : {};
+  const [salaryEntries, psiBreakdownByPsiMonth] = await Promise.all([
+    variableSalaryPerson ? listEffectiveSalaryEntries(variableSalaryPerson.id) : [],
+    variableSalaryPerson ? getPsiMonthlyRevenueBreakdown() : {} as Record<string, PsiRevenueBreakdown>,
+  ]);
   // Mesmo deslocamento de 1 mês do salário: o detalhamento do mês X no psi acompanha o
   // lançamento que aparece aqui como X+1.
   const psiBreakdownByReferenceMonth = Object.fromEntries(

@@ -107,14 +107,14 @@ export async function getPlannedCostsBreakdown(
 
   const months = monthRange(startMonth, endMonth);
   const currentOrPast = months.filter((m) => !isOpenMonth(m, currentMonth, dayOfMonth));
-  const [estimatedSalary, analysisSalaryByMonth] = await Promise.all([
+  const [estimatedSalary, analysisSalaryByMonth, estimatesByMonth] = await Promise.all([
     getEstimatedSalaryOccurrences(months, people, types),
     currentOrPast.length > 0
       ? getSalaryProjectionOccurrences(currentOrPast, people, types, transactions)
       : Promise.resolve(new Map<string, MonthlyOccurrence[]>()),
+    getEstimatedExpenseOccurrences(months, dayOfMonth > 15 ? "analysis" : "simulation", transactions),
   ]);
   const salaryByMonth = new Map([...analysisSalaryByMonth, ...estimatedSalary.byMonth]);
-  const estimatesByMonth = await getEstimatedExpenseOccurrences(months, dayOfMonth > 15 ? "analysis" : "simulation", transactions);
 
   return months.map((month) => {
     const allOccurrences = buildSimulationMonthOccurrences({

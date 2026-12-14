@@ -32,7 +32,20 @@ export function PlannedCostsChart({
   onChanged: () => Promise<void>;
   refreshKey?: unknown;
 }) {
-  const [items, setItems] = useState<PlannedCostMonth[]>([]);
+  const [household, setHousehold] = useState<PlannedCostMonth[]>([]);
+  const items = useMemo(() => {
+    if (!personId) return household;
+    return household.map((entry) => {
+      const fixedItems = entry.fixedItems.filter((item) => item.personId === personId);
+      const variableItems = entry.variableItems.filter((item) => item.personId === personId);
+      const fixedCents = fixedItems.reduce((sum, item) => sum + item.amountCents, 0);
+      const variableCents = variableItems.reduce((sum, item) => sum + item.amountCents, 0);
+      const installmentCents = variableItems.reduce((sum, item) =>
+        sum + (item.installmentTotal > 1 ? item.amountCents : 0), 0);
+      return { referenceMonth: entry.referenceMonth, fixedItems, variableItems, fixedCents,
+        variableCents, installmentCents, totalCents: fixedCents + variableCents };
+    });
+  }, [household, personId]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
@@ -42,10 +55,10 @@ export function PlannedCostsChart({
   useEffect(() => {
     let active = true;
     setStatus("loading");
-    getPlannedCostsBreakdown(month, personId || undefined).then(
+    getPlannedCostsBreakdown(month).then(
       (res) => {
         if (!active) return;
-        setItems(res);
+        setHousehold(res);
         setStatus("ready");
       },
       () => {
@@ -56,7 +69,7 @@ export function PlannedCostsChart({
     return () => {
       active = false;
     };
-  }, [month, personId, refreshKey, attempt]);
+  }, [month, refreshKey, attempt]);
 
   const { rows, avgFixedCents, avgVariableCents, peakRow } = useMemo(() => {
     const list = items.map((item) => ({
@@ -133,7 +146,7 @@ export function PlannedCostsChart({
             </span>
           </div>
           <div className="nm-planned-chart">
-            <ResponsiveContainer key={`${month}-${personName}`} width="100%" height={215} minWidth={0}>
+            <ResponsiveContainer width="100%" height={215} minWidth={0}>
               <BarChart
                 data={rows}
                 margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
@@ -223,10 +236,7 @@ export function PlannedCostsChart({
           data={data}
           personName={personName}
           onClose={() => setSelectedMonth(null)}
-          onChanged={async () => {
-            await onChanged();
-            retry();
-          }}
+          onChanged={onChanged}
         />
       )}
     </section>

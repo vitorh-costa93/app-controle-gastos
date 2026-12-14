@@ -175,6 +175,7 @@ function projection(month) {
     ...uiImports,
     react: { ...uiImports.react, useState: (value) => [value === false ? true : value, () => {}] },
     "@/components/ui/CurrencyInput": { CurrencyInput: "currency" },
+    "@/components/ui/DescriptionIcon": { DescriptionIcon: "icon" },
     "@/lib/data/movement-edit": { saveMovementAmount },
     "@/lib/domain/recurrence": { frequencyLabel: String },
     "@/components/cadastro/DeleteRecordDialog": deleteUI,

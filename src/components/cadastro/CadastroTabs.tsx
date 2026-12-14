@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useInterface } from "@/components/layout/InterfaceProvider";
 import { cn } from "@/lib/utils/cn";
 
 export type CadastroTab = "lancamentos" | "recorrencias" | "atencao";
@@ -15,9 +14,7 @@ const TABS: { key: CadastroTab; label: string; href: string }[] = [
 
 export function CadastroTabs({ active, attentionCount }: { active: CadastroTab; attentionCount?: number }) {
   const params = useSearchParams();
-  const { isModern } = useInterface();
   const scopedHref = (href: string) => {
-    if (!isModern) return href;
     const [path, query] = href.split("?");
     const next = new URLSearchParams(query);
     for (const key of ["personId", "month"]) { const value = params.get(key); if (value) next.set(key, value); }

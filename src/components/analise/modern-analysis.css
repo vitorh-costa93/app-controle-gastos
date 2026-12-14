@@ -280,3 +280,26 @@
   .ma-evolution-chart { min-height: 72px; }
   .ma-evolution .ma-heading p { font-size: 11px; line-height: 1.2; }
 }
+
+.ma-sync { display:inline-flex; align-items:center; gap:6px; min-height:36px; color:#52627b; font-size:12px; padding:4px 6px; border-radius:10px; }
+.ma-sync:hover, .ma-sync:focus-visible { background:#edf4ff; color:#1655ad; }
+@media(max-width:640px) {
+  .ma-page .ma-page-toolbar { flex-direction:row; align-items:center; flex-wrap:wrap; gap:2px 6px; }
+  .ma-sync { font-size:11px; padding-inline:2px; }
+}
+.ma-navigation > [role="group"] {
+  display:grid; grid-auto-flow:column; grid-auto-columns:1fr; padding:3px;
+  background:#eef2f8; border-radius:12px;
+}
+.ma-navigation > [role="group"] button {
+  min-height:34px; padding-inline:14px; font-size:13px; border-radius:9px; color:#465571;
+}
+.ma-navigation > [role="group"] button[aria-pressed="true"] {
+  background:white; color:#064fbf; font-weight:600; box-shadow:0 1px 4px #14346b26;
+}
+.ma-navigation > [role="group"] button:focus-visible { outline:2px solid #0969ff; }
+@media(max-width:760px) {
+  .ma-navigation > [role="group"] { width:100%; }
+  .ma-navigation > [role="group"] button { min-height:44px; padding-inline:4px; }
+  .ma-navigation nav button { flex:1; padding-inline:6px; }
+}

@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Bank, TransactionRow } from "@/types/db";
 import { Transaction, RecurrenceFrequency } from "@/types/domain";
@@ -364,45 +364,13 @@ export async function listConsideredTransactionsInRange(
   fromMonth: string,
   toMonth: string
 ): Promise<Transaction[]> {
-  const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from("transactions")
-    .select("*")
-    .is("deleted_at", null)
-    .eq("considered", true)
-    .gte("reference_month", fromMonth)
-    .lte("reference_month", toMonth);
-
-  if (error) {
-    console.error("listConsideredTransactionsInRange failed:", error);
-    throw new Error("Não foi possível carregar os lançamentos do período.");
-  }
-  return (data as TransactionRow[]).map(mapTransactionRow);
+  return readTransactions({ fromMonth, toMonth, considered: true });
 }
 
-/** Todos os lançamentos de um mês (considerados ou não) — usado pela tabela detalhada de Análise. */
-export const listTransactionsForMonth = unstable_cache(
-  async (referenceMonth: string, personId?: string): Promise<Transaction[]> => {
-    const supabase = createAdminClient();
-    let query = supabase
-      .from("transactions")
-      .select("*")
-      .is("deleted_at", null)
-      .eq("reference_month", referenceMonth)
-      .order("registration_date", { ascending: false });
-    if (personId) query = query.eq("person_id", personId);
-
-    const { data, error } = await query;
-
-    if (error) {
-      console.error("listTransactionsForMonth failed:", error);
-      throw new Error("Não foi possível carregar os lançamentos do mês.");
-    }
-    return (data as TransactionRow[]).map(mapTransactionRow);
-  },
-  ["transactions-for-month"],
-  { tags: ["analysis"], revalidate: 120 }
-);
+// O salário sincronizado durante o render precisa aparecer também nos detalhes.
+export async function listTransactionsForMonth(referenceMonth: string, personId?: string) {
+  return readTransactions({ month: referenceMonth, personId });
+}
 
 export async function createTransaction(
   input: TransactionInput
@@ -1217,14 +1185,23 @@ function matchInstallment(
 
 /** Todos os lançamentos reais de todos os meses e pessoas — alimenta a tabela dinâmica, que nunca é filtrada por mês/origem. */
 export async function listAllTransactions(): Promise<Transaction[]> {
+  return readTransactions({});
+}
+
+async function readTransactions(filters: {
+  month?: string; personId?: string; fromMonth?: string; toMonth?: string; considered?: boolean;
+}): Promise<Transaction[]> {
   const supabase = createAdminClient();
   const pageSize = 1000;
   const rows: TransactionRow[] = [];
   for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase
-      .from("transactions")
-      .select("*")
-      .is("deleted_at", null)
+    let query = supabase.from("transactions").select("*").is("deleted_at", null);
+    if (filters.month) query = query.eq("reference_month", filters.month);
+    if (filters.personId) query = query.eq("person_id", filters.personId);
+    if (filters.considered) query = query.eq("considered", true);
+    if (filters.fromMonth) query = query.gte("reference_month", filters.fromMonth);
+    if (filters.toMonth) query = query.lte("reference_month", filters.toMonth);
+    const { data, error } = await query
       .order("registration_date", { ascending: false })
       .order("id", { ascending: true })
       .range(from, from + pageSize - 1);

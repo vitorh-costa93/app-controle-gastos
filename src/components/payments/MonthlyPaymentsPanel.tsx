@@ -4,48 +4,44 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { getMonthlyPayments, setMonthlyPaymentPaid } from "@/lib/data/payments";
-import type { PaymentGroup } from "@/lib/domain/payments";
+import { scopePaymentGroups, type PaymentGroup } from "@/lib/domain/payments";
 import { formatCurrencyBRL } from "@/lib/utils/format";
 import { DescriptionIcon } from "@/components/ui/DescriptionIcon";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 
 type PanelData = { groups: PaymentGroup[]; totalCents: number; pendingCents: number; configuredCount: number };
 
-export function MonthlyPaymentsPanel({ month, personId = "", personName = "Casal" }: { month: string; personId?: string; personName?: string }) {
+export function MonthlyPaymentsPanel({ month, personId = "", personName = "Casal", refreshKey }: { refreshKey?: unknown; month: string; personId?: string; personName?: string }) {
   const [view, setView] = useState<{ month: string; data: PanelData | null; error: string | null }>({ month: "", data: null, error: null });
   const [pending, setPending] = useState<string | null>(null);
   const request = useRef(0);
   const currentMonth = useRef(month);
   currentMonth.current = month;
-  const scope = `${month}|${personId}`;
-  const currentScope = useRef(scope);
-  currentScope.current = scope;
   const load = useCallback(async (selectedMonth: string) => {
     const id = ++request.current;
     try {
-      const result = await getMonthlyPayments(selectedMonth, personId || undefined);
+      const result = await getMonthlyPayments(selectedMonth);
       if (id !== request.current || currentMonth.current !== selectedMonth) return;
       setView(result.ok ? { month: selectedMonth, data: result, error: null } : { month: selectedMonth, data: null, error: result.error });
     } catch {
       if (id === request.current && currentMonth.current === selectedMonth) setView({ month: selectedMonth, data: null, error: "Não foi possível carregar os pagamentos." });
     }
-  }, [personId]);
-  useEffect(() => { const requestRef = request; void load(month); return () => { requestRef.current++; }; }, [month, load]);
+  }, []);
+  useEffect(() => { const requestRef = request; void load(month); return () => { requestRef.current++; }; }, [month, load, refreshKey]);
   async function toggle(group: PaymentGroup) {
     const selectedMonth = month;
-    const selectedScope = scope;
     setPending(group.id);
     try {
       const result = await setMonthlyPaymentPaid({ month: selectedMonth, groupId: group.id, paid: !group.paid, fingerprint: group.fingerprint });
-      if (currentScope.current !== selectedScope) return;
+      if (currentMonth.current !== selectedMonth) return;
       if (!result.ok) { setView((previous) => ({ ...previous, error: result.error })); return; }
       await load(selectedMonth);
     } catch {
-      if (currentScope.current === selectedScope) setView((previous) => ({ ...previous, error: "Não foi possível atualizar o pagamento." }));
+      if (currentMonth.current === selectedMonth) setView((previous) => ({ ...previous, error: "Não foi possível atualizar o pagamento." }));
     } finally { setPending(null); }
   }
   const data = view.month === month ? view.data : null;
-  const visibleGroups = data?.groups.filter((group) => group.amountCents !== null && group.items.length > 0) ?? [];
+  const visibleGroups = scopePaymentGroups(data?.groups ?? [], personId).filter((group) => group.amountCents !== null && group.items.length > 0);
   const paidCount = visibleGroups.filter((group) => group.paid).length;
   const totalCents = visibleGroups.reduce((sum, group) => sum + (group.amountCents ?? 0), 0);
   const pendingCents = visibleGroups.reduce((sum, group) => sum + (group.paid ? 0 : group.amountCents ?? 0), 0);

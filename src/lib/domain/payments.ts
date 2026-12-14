@@ -12,7 +12,7 @@ export type PaymentProfile = { kind: "transaction" | "recurrence" | "installment
 export type PaymentGroup = {
   id: string; label: string; amountCents: number | null; method: PaymentOrganization["method"];
   dueDay: number | null; paid: boolean; fingerprint: string; projected: boolean; suggested: boolean;
-  items: { id: string; description: string; amountCents: number; origin: "real" | "projected"; installmentCurrent?: number; installmentTotal?: number }[];
+  items: { id: string; personId: string; description: string; amountCents: number; origin: "real" | "projected"; installmentCurrent?: number; installmentTotal?: number }[];
 };
 export const MONTH_START_GROUPS = ["Luz", "Água", "Internet", "Nubank", "PicPay", "Plano de Saúde", "Condomínio"];
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -81,6 +81,7 @@ export function buildPaymentGroups(occurrences: MonthlyOccurrence[], profiles: P
     if (settings.dueDay !== null) group.dueDay = group.dueDay === null ? settings.dueDay : Math.min(group.dueDay, settings.dueDay);
     group.items.push({
       id: o.id,
+      personId: o.personId,
       description: o.description ?? "Sem descrição",
       amountCents: o.amountCents,
       origin: o.origin,
@@ -97,4 +98,19 @@ export function buildPaymentGroups(occurrences: MonthlyOccurrence[], profiles: P
     groups.set(paymentGroupId(settings), { id: paymentGroupId(settings), label, method, dueDay: null, amountCents: null, paid: false, fingerprint: "", projected: false, suggested: true, items: [] });
   }
   return [...groups.values()].sort((a, b) => (a.dueDay ?? 32) - (b.dueDay ?? 32) || a.label.localeCompare(b.label, "pt-BR"));
+}
+
+/** O escopo muda os itens visíveis, mas o pagamento e a assinatura são do grupo inteiro. */
+export function scopePaymentGroups(groups: PaymentGroup[], personId?: string): PaymentGroup[] {
+  if (!personId) return groups;
+  return groups.map((group) => {
+    const items = group.items.filter((item) => item.personId === personId);
+    return {
+      ...group,
+      items,
+      amountCents: items.length ? items.reduce((sum, item) => sum + item.amountCents, 0) : null,
+      projected: items.some((item) => item.origin === "projected"),
+      paid: items.length > 0 && group.paid,
+    };
+  });
 }

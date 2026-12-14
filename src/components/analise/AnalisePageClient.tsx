@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnalysisData, fetchAnalysisPageData } from "@/lib/data/analysis";
-import { MonthlyOccurrence } from "@/types/domain";
+import { fetchAnalysisProfiles } from "@/lib/data/analysis";
+import { syncedAnalysis } from "@/lib/data/synced-analysis";
+import { RefreshCw } from "lucide-react";
+import dynamic from "next/dynamic";
 import { MonthSelector } from "./MonthSelector";
 import { PersonFilter } from "./PersonFilter";
-import { PivotTable } from "./PivotTable";
+const PivotTable = dynamic(() => import("./PivotTable").then((m) => m.PivotTable), { loading: () => <p role="status">Abrindo tabela…</p> });
 import { monthCache } from "./month-cache";
 import { ModernOverview } from "./ModernOverview";
 import { addMonths } from "@/lib/utils/format";
@@ -28,16 +30,16 @@ export function AnalisePageClient({
   initialPlanning,
   initialMonth,
   initialPersonId,
-  initialData,
-  initialTransactions,
+  initialSnapshot,
+  initialCheckedAt,
 }: {
   initialPlanning: PlanningData | null;
   initialMonth: string;
   initialPersonId: string;
-  initialData: AnalysisData;
-  initialTransactions: MonthlyOccurrence[];
+  initialSnapshot: Awaited<ReturnType<typeof fetchAnalysisProfiles>>;
+  initialCheckedAt: number | null;
 }) {
-  const [cache] = useState(() => monthCache(fetchAnalysisPageData));
+  const [cache] = useState(() => monthCache(fetchAnalysisProfiles));
   const [tab, setTab] = useState<AnalysisTab>("overview");
   const [conferenceFilters, setConferenceFilters] = useState<ConferenceFilters>({ bank: "all", category: "all", includeProjected: false });
   const [detailScope, setDetailScope] = useState(false);
@@ -73,8 +75,10 @@ export function AnalisePageClient({
   }
   const [month, setMonth] = useState(initialMonth);
   const [personId, setPersonId] = useState(initialPersonId);
-  const [data, setData] = useState(initialData);
-  const [monthTransactions, setMonthTransactions] = useState(initialTransactions);
+  const [snapshot, setSnapshot] = useState(initialSnapshot);
+  const [checkedAt, setCheckedAt] = useState(initialCheckedAt);
+  const [syncing, setSyncing] = useState(false);
+  const { data, transactions: monthTransactions } = snapshot.profiles[personId] ?? snapshot.profiles[""];
   const [pivotRefreshKey, setPivotRefreshKey] = useState(0);
   const [isPending, setPending] = useState(false);
   const [stale, setStale] = useState(false);
@@ -83,37 +87,71 @@ export function AnalisePageClient({
   // só o resultado da navegação mais recente pode atualizar a tela.
   const requestIdRef = useRef(0);
 
+  const loadedAt = useRef(Date.now());
+  const activeMonth = useRef(month);
   useEffect(() => {
     cache.clear();
-    cache.save(initialMonth, initialPersonId, { data: initialData, transactions: initialTransactions });
-  }, [cache, initialMonth, initialPersonId, initialData, initialTransactions]);
+    cache.save(initialMonth, initialSnapshot);
+    setCheckedAt(initialCheckedAt);
+    if (initialMonth === activeMonth.current) {
+      requestIdRef.current++;
+      setSnapshot(initialSnapshot);
+      setPending(false);
+      setLoadError(null);
+      setStale(false);
+      loadedAt.current = Date.now();
+    }
+  }, [cache, initialMonth, initialSnapshot, initialCheckedAt]);
+
+  async function synchronize() {
+    if (syncing || isPending) return;
+    setSyncing(true);
+    const request = ++requestIdRef.current;
+    try {
+      const result = await syncedAnalysis(month);
+      if (request !== requestIdRef.current) return;
+      cache.clear();
+      cache.save(month, result.snapshot);
+      setSnapshot(result.snapshot);
+      setCheckedAt(result.checkedAt);
+      setPivotRefreshKey((key) => key + 1);
+      setStale(false);
+      setLoadError(null);
+      loadedAt.current = Date.now();
+    } catch {
+      if (request === requestIdRef.current) setStale(true);
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   function navigate(nextMonth: string, nextPersonId: string) {
     setInspection(null); setPlanningMode(null); setPlanningReserveCents(null);
-    setLoadError(null);
-    setStale(false);
-    setMonth(nextMonth);
     setPersonId(nextPersonId);
-
-    const requestId = ++requestIdRef.current;
-    const cached = cache.read(nextMonth, nextPersonId);
-    setPending(!cached);
-    if (cached) {
-      setData(cached.data);
-      setMonthTransactions(cached.transactions);
+    if (nextMonth === month && !loadError && !isPending) {
+      // Os três perfis usam a mesma leitura, inclusive durante a sincronização.
+      if (Date.now() - loadedAt.current >= 60_000) void synchronize();
+    } else {
+      activeMonth.current = nextMonth;
+      setMonth(nextMonth);
+      setLoadError(null);
+      setStale(false);
+      const request = ++requestIdRef.current;
+      const cached = cache.read(nextMonth);
+      setPending(!cached);
+      if (cached) setSnapshot(cached);
+      cache.load(nextMonth).then((result) => {
+        if (request !== requestIdRef.current) return;
+        setSnapshot(result);
+        loadedAt.current = Date.now();
+        setPending(false);
+      }).catch(() => {
+        if (request !== requestIdRef.current) return;
+        setPending(false);
+        if (cached) setStale(true);
+        else setLoadError("Não foi possível carregar este mês. Atualize para tentar novamente.");
+      });
     }
-    // Mesmo com resposta local, reconcilia o salário externo em segundo plano.
-    cache.load(nextMonth, nextPersonId).then((result) => {
-      if (requestIdRef.current !== requestId) return;
-      setData(result.data);
-      setMonthTransactions(result.transactions);
-      setPending(false);
-    }).catch(() => {
-      if (requestIdRef.current !== requestId) return;
-      setPending(false);
-      if (cached) setStale(true);
-      else setLoadError("Não foi possível carregar este mês. Atualize para tentar novamente.");
-    });
 
     const params = new URLSearchParams(window.location.search);
     params.set("month", nextMonth);
@@ -126,10 +164,10 @@ export function AnalisePageClient({
     const requestId = ++requestIdRef.current;
     cache.clear();
     setStale(false);
-    const { data: nextData, transactions: nextTransactions } = await cache.load(month, personId);
+    const next = await cache.load(month);
     if (requestIdRef.current !== requestId) return;
-    setData(nextData);
-    setMonthTransactions(nextTransactions);
+    setSnapshot(next);
+    loadedAt.current = Date.now();
     setPivotRefreshKey((key) => key + 1);
   }
 
@@ -138,28 +176,31 @@ export function AnalisePageClient({
     const timer = setTimeout(() => {
       for (const offset of [-1, 1]) {
         const neighbor = addMonths(month, offset);
-        if (!cache.read(neighbor, personId)) cache.load(neighbor, personId).catch(() => {});
+        if (!cache.read(neighbor)) cache.load(neighbor).catch(() => {});
       }
     }, 350);
     return () => clearTimeout(timer);
-  }, [cache, month, personId, isPending, loadError]);
+  }, [cache, month, isPending, loadError, pivotRefreshKey]);
 
   const personName = data.people.find((person) => person.id === personId)?.name ?? "Casal";
 
   return (
     <div className="ma-page">
-      <div className="ma-page-toolbar"><MonthSelector month={month} onChange={(m) => navigate(m, personId)} isPending={isPending} /><span>{personId ? `Somente lançamentos de ${personName}` : "Visão consolidada do casal"}</span></div>
+      <div className="ma-page-toolbar"><MonthSelector month={month} onChange={(m) => navigate(m, personId)} isPending={isPending} /><button type="button" className="ma-sync" disabled={syncing || isPending} onClick={() => void synchronize()} title="Conferir salário no dashboard-psi e atualizar a análise">
+        <RefreshCw size={13} className={syncing ? "motion-safe:animate-spin" : ""} aria-hidden />
+        <span role="status">{syncing ? "Conferindo salário…" : checkedAt ? <>Salário conferido · <time suppressHydrationWarning dateTime={new Date(checkedAt).toISOString()}>{new Date(checkedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</time></> : "Salário não confirmado · atualizar"}</span>
+      </button></div>
       <div className="ma-navigation"><nav aria-label="Áreas da análise">{TABS.map((item) => <button key={item.key} type="button" aria-current={tab === item.key ? "page" : undefined} className={tab === item.key ? "is-active" : ""} onClick={() => changeView(item.key)}>{item.label}</button>)}</nav><PersonFilter people={data.people} personId={personId} onChange={(p) => navigate(month, p)} isPending={isPending} /></div>
 
-      {stale && <div role="alert">Mostrando dados anteriores. <button className="ma-text-link" onClick={() => navigate(month, personId)}>Tentar atualizar</button></div>}
+      {stale && <div role="alert">Mostrando dados anteriores. <button className="ma-text-link" onClick={() => void synchronize()}>Tentar atualizar</button></div>}
       {loadError ? <div className="ma-panel" role="alert"><p>{loadError}</p><button type="button" className="ma-text-link" onClick={() => navigate(month, personId)}>Atualizar mês</button></div> : (isPending || data.month !== month) ? <div className="ma-panel ma-loading" role="status">Carregando dados de {personName}…</div> : (
         <div className={"flex min-w-0 flex-col gap-6 transition-opacity" + (isPending ? " opacity-60" : "")}>
-          {tab === "overview" && (planningError ? <div className="ma-panel" role="alert">Não foi possível carregar os limites e a reserva. <button className="ma-text-link" type="button" onClick={() => setPlanningRetry((v) => v + 1)}>Tentar novamente</button></div> : planning ? <ModernOverview data={data} transactions={monthTransactions} month={month} personId={personId} planning={planning} onEditPlanning={(mode, reserveCents) => { setPlanningMode(mode); setPlanningReserveCents(reserveCents ?? null); }} onInspect={(bank, category, projected = false) => setInspection({ bank, category, includeProjected: projected })} onChanged={refreshCurrent} /> : <div className="ma-panel" role="status">Carregando visão do mês…</div>)}
+          {tab === "overview" && (planningError ? <div className="ma-panel" role="alert">Não foi possível carregar os limites e a reserva. <button className="ma-text-link" type="button" onClick={() => setPlanningRetry((v) => v + 1)}>Tentar novamente</button></div> : planning ? <ModernOverview refreshKey={pivotRefreshKey} data={data} transactions={monthTransactions} month={month} personId={personId} planning={planning} onEditPlanning={(mode, reserveCents) => { setPlanningMode(mode); setPlanningReserveCents(reserveCents ?? null); }} onInspect={(bank, category, projected = false) => setInspection({ bank, category, includeProjected: projected })} onChanged={refreshCurrent} /> : <div className="ma-panel" role="status">Carregando visão do mês…</div>)}
           {planningMode && planning && <PlanningEditor key={`${planningMode}|${personId}|${month}`} mode={planningMode} data={planning} people={data.people} categories={data.categories} month={month} personId={personId} initialReserveCents={planningReserveCents} onSaved={setPlanning} onBalanceSaved={() => { void refreshCurrent(); }} onClose={() => { setPlanningMode(null); setPlanningReserveCents(null); }} />}
           {inspection && <InspectionDrawer key={`${month}|${personId}|${inspection.bank}|${inspection.category}`} data={data} transactions={monthTransactions} month={month} personId={personId} filters={inspection} onClose={() => setInspection(null)} onChanged={refreshCurrent} onOpenPivot={() => { changeView("pivot", inspection, true); setInspection(null); }} />}
           {tab === "conference" && <ConferencePanel data={data} transactions={monthTransactions} month={month} personId={personId} filters={conferenceFilters} onFiltersChange={(filters) => changeView("conference", filters)} onChanged={refreshCurrent} onOpenPivot={() => changeView("pivot", conferenceFilters, true)} />}
           {detailScope && tab === "pivot" && <div className="ma-scope-banner"><span>Escopo da conferência · {personName} · {conferenceFilters.bank === "all" ? "todos os bancos" : conferenceFilters.bank === "none" ? "sem banco" : conferenceFilters.bank === "nubank" ? "Nubank" : "PicPay"} · {conferenceFilters.category === "all" ? "todas as categorias" : data.categories.find((category) => category.id === conferenceFilters.category)?.name ?? "Sem categoria"} · lançamentos reais</span><button type="button" onClick={() => changeView(tab)}>Limpar escopo</button><button type="button" onClick={() => changeView("conference")}>Voltar à conferência</button></div>}
-          {tab === "pivot" && <PivotTable key={`modern|${personId}|${detailScope}`} refreshKey={pivotRefreshKey} pageMonth={month} personId={personId} initialExpanded scopedBank={detailScope ? conferenceFilters.bank : undefined} scopedCategory={detailScope ? conferenceFilters.category : undefined} scopeMonth={detailScope} people={data.people} categories={data.categories} types={data.types} />}
+          {tab === "pivot" && <PivotTable key={String(detailScope)} refreshKey={pivotRefreshKey} pageMonth={month} personId={personId} initialExpanded scopedBank={detailScope ? conferenceFilters.bank : undefined} scopedCategory={detailScope ? conferenceFilters.category : undefined} scopeMonth={detailScope} people={data.people} categories={data.categories} types={data.types} />}
         </div>
       )}
     </div>

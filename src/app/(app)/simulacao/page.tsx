@@ -9,13 +9,15 @@ import { listPeople } from "@/lib/data/reference";
 
 export default async function SimulacaoPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
-  const people = await listPeople();
-  const personId = typeof sp.personId === "string" && people.some((p) => p.id === sp.personId) ? sp.personId : "";
-  const [simulations, archived, budget] = await Promise.all([
+  const [scope, simulations, archived] = await Promise.all([
+    listPeople().then(async (people) => {
+      const personId = typeof sp.personId === "string" && people.some((p) => p.id === sp.personId) ? sp.personId : "";
+      return { people, personId, budget: await getSimulationBudget(personId || undefined) };
+    }),
     listActiveSimulations(),
     listArchivedSimulations(),
-    getSimulationBudget(personId || undefined),
   ]);
+  const { people, personId, budget } = scope;
 
   return (
     <SimulacaoPageClient

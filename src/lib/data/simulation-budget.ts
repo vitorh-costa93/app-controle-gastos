@@ -14,14 +14,12 @@ export async function getSimulationBudget(personId?: string) {
     throw new Error("Pessoa não encontrada.");
   }
   const defaultHorizon = getDefaultSimulationHorizon();
-  await syncSalaryIncomeTransactions();
-  const consolidatedStartingBalance = await getStartingBalance(true);
+  const [consolidatedStartingBalance, cdi] = await Promise.all([
+    getStartingBalance(true), getCdiRate(), syncSalaryIncomeTransactions(),
+  ]);
   const startingBalance = personId ? null : consolidatedStartingBalance;
   const afterBaseline = consolidatedStartingBalance ? addMonths(consolidatedStartingBalance.month, 1) : defaultHorizon.from;
   const horizon = { from: afterBaseline < defaultHorizon.from ? afterBaseline : defaultHorizon.from, to: defaultHorizon.to };
-  const [baseSummariesMap, cdi] = await Promise.all([
-    getBaseMonthSummaries(horizon, personId || undefined),
-    getCdiRate(),
-  ]);
+  const baseSummariesMap = await getBaseMonthSummaries(horizon, personId || undefined);
   return { horizon, startingBalance, baseSummaries: Array.from(baseSummariesMap.values()), cdi };
 }

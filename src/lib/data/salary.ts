@@ -4,7 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reaisStringToCents, centsToReaisString } from "./mappers";
 import { findVariableSalaryPerson, buildProjectedSalaryOccurrences } from "@/lib/domain/salary";
-import { getPsiMonthlyRevenueCents } from "./psi-revenue";
+import { getPsiMonthlyRevenueCents, readPsiRevenue } from "./psi-revenue";
 import { listPeople } from "./reference";
 import { addMonths, toReferenceMonth } from "@/lib/utils/format";
 import { Person, TransactionType } from "@/types/db";
@@ -198,7 +198,8 @@ export async function getEstimatedSalaryOccurrences(
 // Sem revalidateTag aqui de propósito (ver comentário no fim de syncSalaryIncomeTransactions):
 // essa função também roda direto no render de Server Components, onde revalidate derruba a página.
 async function ensureSalaryTypeId(supabase: AdminClient): Promise<string | null> {
-  const { data: existing } = await supabase.from("transaction_types").select("id").ilike("name", "salário").maybeSingle();
+  const { data: existing, error: readError } = await supabase.from("transaction_types").select("id").ilike("name", "salário").maybeSingle();
+  if (readError) return null;
   if (existing?.id) return existing.id as string;
   const { data: created, error } = await supabase.from("transaction_types").insert({ name: "Salário" }).select("id").single();
   if (error || !created) {
@@ -209,7 +210,8 @@ async function ensureSalaryTypeId(supabase: AdminClient): Promise<string | null>
 }
 
 async function ensureSalaryCategoryId(supabase: AdminClient): Promise<string | null> {
-  const { data: existing } = await supabase.from("categories").select("id").ilike("name", "salário").maybeSingle();
+  const { data: existing, error: readError } = await supabase.from("categories").select("id").ilike("name", "salário").maybeSingle();
+  if (readError) return null;
   if (existing?.id) return existing.id as string;
   const { data: created, error } = await supabase.from("categories").insert({ name: "Salário" }).select("id").single();
   if (error || !created) {
@@ -227,19 +229,19 @@ async function ensureSalaryCategoryId(supabase: AdminClient): Promise<string | n
  * Um mês com mais de um lançamento de Salário (caso ambíguo) fica intocado.
  */
 export async function syncSalaryIncomeTransactions(): Promise<
-  { ok: true; created: number; updated: number } | { ok: false; error: string }
+  { ok: true; created: number; updated: number; checkedAt?: number } | { ok: false; error: string }
 > {
   const supabase = createAdminClient();
 
-  const variablePerson = findVariableSalaryPerson(await listPeople());
-  if (!variablePerson) return { ok: true, created: 0, updated: 0 };
+  const [people, psi] = await Promise.all([listPeople(), readPsiRevenue()]);
+  const variablePerson = findVariableSalaryPerson(people);
+  if (!variablePerson || psi.status === "disabled") return { ok: true, created: 0, updated: 0 };
+  if (psi.status !== "ready") return { ok: false, error: "Não foi possível consultar o dashboard-psi." };
 
-  const psiByMonth = await getPsiMonthlyRevenueCents();
-  const shifted = Object.entries(psiByMonth).map(([month, cents]) => [addMonths(month, 1), cents] as const);
-  if (shifted.length === 0) return { ok: true, created: 0, updated: 0 };
+  const shifted = Object.entries(psi.months).map(([month, cents]) => [addMonths(month, 1), cents] as const);
+  if (shifted.length === 0) return { ok: true, created: 0, updated: 0, checkedAt: Date.now() };
 
-  const typeId = await ensureSalaryTypeId(supabase);
-  const categoryId = await ensureSalaryCategoryId(supabase);
+  const [typeId, categoryId] = await Promise.all([ensureSalaryTypeId(supabase), ensureSalaryCategoryId(supabase)]);
   if (!typeId || !categoryId) return { ok: false, error: "Não foi possível preparar o tipo/categoria Salário." };
 
   const { data: existingRows, error: selectError } = await supabase
@@ -260,6 +262,7 @@ export async function syncSalaryIncomeTransactions(): Promise<
 
   const toInsert: Record<string, unknown>[] = [];
   let updated = 0;
+  let incomplete = false;
 
   for (const [referenceMonth, cents] of shifted) {
     const rows = byMonth.get(referenceMonth) ?? [];
@@ -283,9 +286,13 @@ export async function syncSalaryIncomeTransactions(): Promise<
       const { error: updateError } = await supabase
         .from("transactions")
         .update({ amount: centsToReaisString(cents) })
-        .eq("id", rows[0].id);
-      if (updateError) console.error("syncSalaryIncomeTransactions (update) failed:", updateError);
-      else updated++;
+        .eq("id", rows[0].id).is("deleted_at", null).select("id").single();
+      if (updateError) {
+        incomplete = true;
+        console.error("syncSalaryIncomeTransactions (update) failed:", updateError);
+      } else updated++;
+    } else if (rows.length > 1) {
+      incomplete = true;
     }
   }
 
@@ -294,8 +301,16 @@ export async function syncSalaryIncomeTransactions(): Promise<
     const { error: insertError } = await supabase.from("transactions").insert(row);
     // Outra execução pode ter inserido o mesmo mês desde a leitura. O índice parcial
     // no banco garante unicidade dos lançamentos automáticos mesmo entre servidores.
-    if (insertError && insertError.code !== "23505") console.error("syncSalaryIncomeTransactions (insert) failed:", insertError);
-    else if (!insertError) created++;
+    if (!insertError) created++;
+    else if (insertError.code === "23505") {
+      const { data: winner, error } = await supabase.from("transactions").select("amount")
+        .eq("person_id", variablePerson.id).eq("direction", "income").eq("type_id", typeId)
+        .eq("reference_month", row.reference_month).is("deleted_at", null).maybeSingle();
+      if (error || !winner || reaisStringToCents(winner.amount) !== reaisStringToCents(String(row.amount))) incomplete = true;
+    } else {
+      incomplete = true;
+      console.error("syncSalaryIncomeTransactions (insert) failed:", insertError);
+    }
   }
 
   // Sem revalidatePath/revalidateTag aqui de propósito: essa função roda tanto a partir do
@@ -304,5 +319,6 @@ export async function syncSalaryIncomeTransactions(): Promise<
   // derruba a página ("used revalidatePath ... during render"). Como nenhuma leitura no
   // caminho de Salário/Análise usa cache hoje, a escrita já fica visível na próxima leitura
   // sem precisar revalidar.
-  return { ok: true, created, updated };
+  if (incomplete) return { ok: false, error: "Não foi possível confirmar todos os lançamentos de salário." };
+  return { ok: true, created, updated, checkedAt: Date.now() };
 }

@@ -16,6 +16,7 @@ import { ConferenceFilters } from "./conference-scope";
 import { getPlanning } from "@/lib/data/planning";
 import type { PlanningData } from "@/lib/planning";
 import { PlanningEditor } from "./PlanningEditor";
+import { Checklist } from "./Checklist";
 import { InspectionDrawer } from "./InspectionDrawer";
 import "./modern-analysis.css";
 
@@ -76,6 +77,16 @@ export function AnalisePageClient({
   const [month, setMonth] = useState(initialMonth);
   const [personId, setPersonId] = useState(initialPersonId);
   const [snapshot, setSnapshot] = useState(initialSnapshot);
+  function applyValidation(ids: string[], validated: boolean) {
+    cache.clear();
+    const saved = new Set(ids);
+    setSnapshot((current) => ({
+      profiles: Object.fromEntries(Object.entries(current.profiles).map(([key, profile]) => [key, {
+        ...profile,
+        transactions: profile.transactions.map((row) => saved.has(row.id) ? { ...row, validated } : row),
+      }])),
+    }));
+  }
   const [checkedAt, setCheckedAt] = useState(initialCheckedAt);
   const [syncing, setSyncing] = useState(false);
   const { data, transactions: monthTransactions } = snapshot.profiles[personId] ?? snapshot.profiles[""];
@@ -185,6 +196,7 @@ export function AnalisePageClient({
   const personName = data.people.find((person) => person.id === personId)?.name ?? "Casal";
 
   return (
+    <Checklist onSaved={applyValidation} drawerOpen={Boolean(inspection)}>
     <div className="ma-page">
       <div className="ma-page-toolbar"><MonthSelector month={month} onChange={(m) => navigate(m, personId)} isPending={isPending} /><button type="button" className="ma-sync" disabled={syncing || isPending} onClick={() => void synchronize()} title="Conferir salário no dashboard-psi e atualizar a análise">
         <RefreshCw size={13} className={syncing ? "motion-safe:animate-spin" : ""} aria-hidden />
@@ -204,5 +216,6 @@ export function AnalisePageClient({
         </div>
       )}
     </div>
+    </Checklist>
   );
 }

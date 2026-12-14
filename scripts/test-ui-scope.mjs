@@ -10,14 +10,14 @@ function load(file, imports = {}) {
   vm.runInNewContext(code, { exports, require: (name) => { if (!(name in imports)) throw Error(`Unexpected import: ${name}`); return imports[name]; }, console, Date, Map, Set });
   return exports;
 }
-const { conferenceScope, filterConferenceRows } = load("src/components/analise/conference-scope.ts");
+const { conferenceAmount, conferenceScope, filterConferenceRows } = load("src/components/analise/conference-scope.ts");
 const row = (id, personId, bank, categoryId, amountCents, origin = "real", extras = {}) => ({ id, personId, bank, categoryId, amountCents, origin, considered: true, direction: "expense", referenceMonth: "2090-01", ...extras });
 const transactions = [
   row("a", "v", "nubank", "food", 42000), row("b", "v", "nubank", "food", 18000),
   row("c", "v", "nubank", "health", 48000), row("d", "j", "nubank", "food", 35000),
   row("e", "v", "picpay", "food", 17000), row("f", "v", "nubank", "food", 9000, "recurring"),
   row("g", "v", "nubank", "food", 500000, "real", { considered: false }),
-  row("h", "v", "nubank", "food", 100000, "real", { direction: "income" }),
+  row("h", "v", null, "food", 100000, "real", { direction: "income" }),
   row("i", "v", null, null, 1000),
 ];
 const filters = { bank: "nubank", category: "food", includeProjected: false };
@@ -62,6 +62,25 @@ assert.equal(base.bankTotalCents, 1500);
 assert.deepEqual(ids(base.rows), ["checked", "unchecked", "missing", "future", "other"]);
 assert.equal(conferenceScope(conferenceRows, { bank: "nubank", category: "food", includeProjected: true }, "v").totalCents, 1500);
 console.log("✓ Conferência: busca e validação filtram apenas a lista, preservando a base e os totais");
+
+for (const bank of ["nubank", "picpay"]) {
+  const cardRows = [
+    row("purchase", "v", bank, "food", 10000, "real", { description: "Loja" }),
+    row("refund", "v", bank, "food", 3000, "real", { direction: "income", description: "Reembolso Loja", validated: true }),
+    row("other-person", "j", bank, "food", 2000),
+    row("ignored", "v", bank, "food", 9000, "real", { direction: "income", considered: false }),
+  ];
+  const cardFilters = { bank, category: "all", includeProjected: true };
+  const card = conferenceScope(cardRows, cardFilters, "v");
+  assert.equal(card.totalCents, 7000);
+  assert.equal(card.categories[0].amountCents, 7000);
+  assert.equal(conferenceScope(cardRows, cardFilters).totalCents, 9000);
+  const found = filterConferenceRows(card.rows, bank, "reembolso", "validated");
+  assert.deepEqual(ids(found), ["refund"]);
+  assert.equal(found.reduce((sum, item) => sum + conferenceAmount(item), 0), -3000);
+  assert.equal(conferenceScope(cardRows, { ...cardFilters, bank: "all" }, "v").totalCents, 10000);
+}
+console.log("✓ Cartões: reembolsos abatem totais por pessoa, categoria e busca");
 
 const finance = load("src/lib/domain/finance.ts");
 const months = ["2090-01", "2090-02"];

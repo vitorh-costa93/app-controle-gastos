@@ -13,6 +13,7 @@ import { MonthlyPaymentsPanel } from "@/components/payments/MonthlyPaymentsPanel
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { AdaptiveAmount } from "@/components/ui/AdaptiveAmount";
 import { PlannedCostsChart } from "./PlannedCostsChart";
+import { conferenceScope } from "./conference-scope";
 import "./nosso-mes.css";
 
 const colors = ["#397ff4", "#24c65a", "#f56e92", "#ff9c32", "#a668f5", "#16a6b5", "#e56f47", "#78849e"];
@@ -31,7 +32,6 @@ export function ModernOverview({ refreshKey, data, transactions, month, personId
   const categories = new Map(data.categories.map((category) => [category.id, category.name]));
   const breakdown = [...data.categoryBreakdown].sort((a, b) => b.amountCents - a.amountCents);
   const totalForRing = breakdown.reduce((sum, category) => sum + Math.max(0, category.amountCents), 0);
-  const expenses = transactions.filter((item) => item.considered && item.direction === "expense");
   const balance = useBalanceProjection("", refreshKey);
   const essential = data.householdCategoryBreakdown.filter((item) => item.categoryId && planning.reserveConfig.essentialCategoryIds.includes(item.categoryId)).reduce((sum, item) => sum + item.amountCents, 0);
   let offset = 0;
@@ -59,8 +59,8 @@ export function ModernOverview({ refreshKey, data, transactions, month, personId
 
     <section className="nm-panel nm-cards">
       <div className="nm-heading"><div><h2>Cartões</h2><p>Mês de referência · reais e projetados</p></div></div>
-      <div className="nm-banks">{(["nubank", "picpay"] as const).map((bank) => { const bankItems = expenses.filter((item) => item.bank === bank); const total = bankItems.reduce((sum, item) => sum + item.amountCents, 0); return <button type="button" className="nm-bank" key={bank} onClick={() => onInspect(bank, "all", true)}><span className={`nm-bank-art nm-bank-${bank}`}><span className="nm-chip" /><Wifi className="nm-contactless" size={20} aria-hidden="true" /><Image src={getBrandIcon(bank)!.src} alt={bank === "nubank" ? "Nubank" : "PicPay"} width={78} height={34} className="nm-bank-logo" /></span><b>{bank === "nubank" ? "Nubank" : "PicPay"}</b><strong>{money(total)}</strong>{people.map((person) => <span className="nm-bank-person" key={person.id}>{person.name}<span>{money(bankItems.filter((item) => item.personId === person.id).reduce((sum, item) => sum + item.amountCents, 0))}</span></span>)}<span className="nm-bank-action">Conferir compras <ChevronRight size={14} /></span></button>; })}</div>
-      <p className="nm-footnote">Totais já incluídos nos gastos.</p>
+      <div className="nm-banks">{(["nubank", "picpay"] as const).map((bank) => { const bankFilters = { bank, category: "all", includeProjected: true }; const total = conferenceScope(transactions, bankFilters, personId).totalCents; return <button type="button" className="nm-bank" key={bank} onClick={() => onInspect(bank, "all", true)}><span className={`nm-bank-art nm-bank-${bank}`}><span className="nm-chip" /><Wifi className="nm-contactless" size={20} aria-hidden="true" /><Image src={getBrandIcon(bank)!.src} alt={bank === "nubank" ? "Nubank" : "PicPay"} width={78} height={34} className="nm-bank-logo" /></span><b>{bank === "nubank" ? "Nubank" : "PicPay"}</b><strong>{money(total)}</strong>{people.map((person) => <span className="nm-bank-person" key={person.id}>{person.name}<span>{money(conferenceScope(transactions, bankFilters, person.id).totalCents)}</span></span>)}<span className="nm-bank-action">Conferir lançamentos <ChevronRight size={14} /></span></button>; })}</div>
+      <p className="nm-footnote">Os totais dos cartões já descontam os reembolsos.</p>
     </section>
 
     <PlannedCostsChart key={month} month={month} personId={personId} personName={personName} data={data} onChanged={onChanged} refreshKey={refreshKey} />

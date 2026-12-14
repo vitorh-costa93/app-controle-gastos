@@ -57,7 +57,7 @@ export function ConferencePanel({ data, transactions, month, personId, filters, 
         <ManualComparison key={`${month}|${personId}|${filters.bank}|${filters.includeProjected}`} totalCents={scope.bankTotalCents} enabled={hasCard} scope={scopeLabel} />
       </div>
       <div className="ma-conference-table">
-        <AnaliseTransactionsTable key={comparisonKey} title="Detalhamento para conferência" transactions={scope.rows} people={data.people} categories={data.categories} types={data.types} recurrenceRules={data.recurrenceRules} onChanged={onChanged} />
+        <AnaliseTransactionsTable cardScope={hasCard} key={comparisonKey} title="Detalhamento para conferência" transactions={scope.rows} people={data.people} categories={data.categories} types={data.types} recurrenceRules={data.recurrenceRules} onChanged={onChanged} />
       </div>
       <div className="ma-panel ma-other-paths"><h2>Outras formas de conferir</h2><button type="button" onClick={onOpenPivot}>Abrir na tabela dinâmica <ArrowRight size={15} /></button></div>
     </div>

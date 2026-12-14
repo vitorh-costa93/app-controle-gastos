@@ -119,12 +119,13 @@ export function PivotTable({
     return () => { cancelled = true; };
   }, [initialExpanded]);
 
+  const cardScope = scopeMonth && (scopedBank === "picpay" || scopedBank === "nubank");
   const scopedTransactions = useMemo(() => (transactions ?? []).filter((item) =>
     (!personId || item.personId === personId)
-    && (!scopeMonth || (item.referenceMonth === pageMonth && item.direction === "expense" && item.considered))
+    && (!scopeMonth || (item.referenceMonth === pageMonth && (cardScope || item.direction === "expense") && item.considered))
     && (!scopedBank || scopedBank === "all" || (item.bank ?? "none") === scopedBank)
     && (!scopedCategory || scopedCategory === "all" || (item.categoryId ?? "none") === scopedCategory)
-  ), [transactions, personId, scopeMonth, pageMonth, scopedBank, scopedCategory]);
+  ), [transactions, personId, scopeMonth, cardScope, pageMonth, scopedBank, scopedCategory]);
 
   const [rowDims, setRowDims] = useState<DimensionKey[]>(["category"]);
   const [colDims, setColDims] = useState<DimensionKey[]>([]);
@@ -134,7 +135,7 @@ export function PivotTable({
   const [toggled, setToggled] = useState<Set<string>>(new Set());
   const [totals, setTotals] = useState<TotalsMode>("both");
   const [totalAgg, setTotalAgg] = useState<TotalAggMode>("sum");
-  const [directionFilter, setDirectionFilter] = useState<"expense" | "income" | "all">("expense");
+  const [directionFilter, setDirectionFilter] = useState<"expense" | "income" | "all">(cardScope ? "all" : "expense");
   const [dragOverZone, setDragOverZone] = useState<ZoneKey | null>(null);
   const [dragging, setDragging] = useState<{ kind: "dimension" | "measure"; key: string; fromShelf: boolean } | null>(null);
   const [valueFilters, setValueFilters] = useState<Partial<Record<DimensionKey, Set<string>>>>({});
@@ -223,7 +224,7 @@ export function PivotTable({
 
   function aggregate(list: Transaction[], measure: MeasureKey): number {
     if (measure === "count") return list.length;
-    return list.reduce((s, t) => s + t.amountCents, 0);
+    return list.reduce((s, t) => s + (cardScope && t.direction === "income" ? -t.amountCents : t.amountCents), 0);
   }
 
   function formatValue(measure: MeasureKey, v: number): string {

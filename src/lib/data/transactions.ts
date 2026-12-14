@@ -579,22 +579,17 @@ export async function setTransactionConsidered(
   return { ok: true };
 }
 
-export async function setTransactionValidated(
-  id: string,
-  validated: boolean
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const supabase = createAdminClient();
-  const { error } = await supabase.from("transactions").update({ validated })
-    .eq("id", id).is("deleted_at", null).select("id").single();
+// A análise lê o mês sem cache. Invalidar a rota aqui recarregaria a página a cada clique.
+export async function setTransactionsValidated(ids: string[], validated: boolean): Promise<string[]> {
+  const parsed = z.array(z.string().uuid()).min(1).max(100).safeParse(ids);
+  if (!parsed.success || typeof validated !== "boolean") return [];
+  const { data, error } = await createAdminClient().from("transactions").update({ validated })
+    .in("id", parsed.data).is("deleted_at", null).select("id");
   if (error) {
-    console.error("setTransactionValidated failed:", error);
-    return { ok: false, error: "Não foi possível atualizar a validação." };
+    console.error("setTransactionsValidated failed:", error);
+    return [];
   }
-
-  revalidatePath("/cadastro");
-  revalidateTag("analysis");
-  revalidatePath("/analise");
-  return { ok: true };
+  return data.map((row) => row.id);
 }
 
 export type EditScope = "month" | "all" | "following";
@@ -775,8 +770,8 @@ export async function updateProjectedRecurrenceWithScope(
   };
 
   const nowIso = new Date().toISOString();
-  // Materializar uma projeção do cartão não equivale a conferir a despesa.
-  const initiallyValidated = !(input.bank && input.direction === "expense");
+  // Materializar uma projeção do cartão não equivale a conferir o lançamento.
+  const initiallyValidated = !input.bank;
   const syntheticTransaction: Transaction = {
     id: ruleId,
     bank: input.bank ?? null,

@@ -2,6 +2,10 @@ import type { MonthlyOccurrence } from "@/types/domain";
 
 export type ConferenceFilters = { bank: string; category: string; includeProjected: boolean };
 
+export function conferenceAmount(item: MonthlyOccurrence) {
+  return item.direction === "income" ? -item.amountCents : item.amountCents;
+}
+
 export function filterConferenceRows(
   rows: MonthlyOccurrence[], bank: string, query: string,
   status: "all" | "validated" | "unvalidated",
@@ -20,7 +24,8 @@ export function filterConferenceRows(
 
 /** O total do banco ignora apenas a categoria; o detalhamento usa a mesma base. */
 export function conferenceScope(transactions: MonthlyOccurrence[], filters: ConferenceFilters, personId = "") {
-  const bankRows = transactions.filter((item) => item.considered && item.direction === "expense"
+  const isCard = filters.bank === "nubank" || filters.bank === "picpay";
+  const bankRows = transactions.filter((item) => item.considered && (item.direction === "expense" || (isCard && item.direction === "income"))
     && (!personId || item.personId === personId)
     && (filters.includeProjected || item.origin === "real")
     && (filters.bank === "all" || (item.bank ?? "none") === filters.bank));
@@ -28,7 +33,7 @@ export function conferenceScope(transactions: MonthlyOccurrence[], filters: Conf
   const categories = new Map<string, number>();
   for (const item of bankRows) {
     const key = item.categoryId ?? "none";
-    categories.set(key, (categories.get(key) ?? 0) + item.amountCents);
+    categories.set(key, (categories.get(key) ?? 0) + conferenceAmount(item));
   }
-  return { bankRows, rows, bankTotalCents: bankRows.reduce((sum, item) => sum + item.amountCents, 0), totalCents: rows.reduce((sum, item) => sum + item.amountCents, 0), categories: [...categories].map(([id, amountCents]) => ({ id, amountCents })).sort((a, b) => b.amountCents - a.amountCents) };
+  return { bankRows, rows, bankTotalCents: bankRows.reduce((sum, item) => sum + conferenceAmount(item), 0), totalCents: rows.reduce((sum, item) => sum + conferenceAmount(item), 0), categories: [...categories].map(([id, amountCents]) => ({ id, amountCents })).sort((a, b) => b.amountCents - a.amountCents) };
 }

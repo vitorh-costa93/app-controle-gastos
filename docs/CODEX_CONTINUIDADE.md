@@ -1,6 +1,8 @@
 # Continuidade — MeuDinheiro
 
 ## Conferência de cartões (14/12/2026)
+- Janeiro/27 teve as marcações reiniciadas uma única vez em produção, por solicitação. Não repetir. `Checklist.tsx` mantém cliques imediatos e grava lotes em segundo plano, atualizando os perfis sem recarregar a análise. Falhas revertem apenas as marcações não confirmadas.
+- Entradas no cartão são reembolsos no resumo, conferência e tabela dinâmica aberta pelo cartão. Novas projeções materializadas de ambos os sentidos começam pendentes. Testes de escopo, editor e conferência (incluindo fila e falhas), lint e build passaram.
 - `InspectionDrawer.tsx` permite marcar registros reais como conferidos e filtrar por status nos cartões; reutiliza `transactions.validated`. Projetados permanecem somente em Todos, identificados como não conferíveis.
 - Primeira publicação testada no PicPay, com a marcação de teste desfeita. Revisão em `transactions.ts`: novas despesas materializadas de projeções de cartão começam sem conferência, preservando registros existentes. A gravação exige um lançamento ativo e a lista volta a usar os dados do servidor após atualizar.
 - Lint, build, `test-ui-scope.mjs`, `test-card-validation.mjs` e `test-transaction-editor.mjs` passaram. Sem migração. Não há como distinguir marcações automáticas anteriores de conferências manuais pelo campo atual.

@@ -15,7 +15,8 @@ import { Button } from "@/components/ui/Button";
 import { DescriptionIcon } from "@/components/ui/DescriptionIcon";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { Toggle } from "@/components/ui/Toggle";
-import { setTransactionValidated } from "@/lib/data/transactions";
+import { conferenceAmount } from "./conference-scope";
+import { useChecklist } from "./Checklist";
 
 type ColumnKey =
   | "date"
@@ -65,6 +66,7 @@ const DEFAULT_HIDDEN: ColumnKey[] = ["direction", "fixedVariable", "type"];
 
 export function AnaliseTransactionsTable({
   transactions,
+  cardScope,
   people,
   categories,
   types,
@@ -73,6 +75,7 @@ export function AnaliseTransactionsTable({
   title = "Todas as movimentações do mês",
 }: {
   transactions: MonthlyOccurrence[];
+  cardScope: boolean;
   people: Person[];
   categories: Category[];
   types: TransactionType[];
@@ -84,7 +87,7 @@ export function AnaliseTransactionsTable({
   const [selected, setSelected] = useState<MonthlyOccurrence | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
-  const [validatedOverrides, setValidatedOverrides] = useState<Record<string, boolean>>({});
+  const { overrides: validatedOverrides, toggle } = useChecklist();
   const [hiddenColumns, setHiddenColumns] = useState<Set<ColumnKey>>(new Set(DEFAULT_HIDDEN));
   const show = (key: ColumnKey) => !hiddenColumns.has(key);
   const visibleColumns = COLUMNS.filter((c) => show(c.key));
@@ -96,16 +99,6 @@ export function AnaliseTransactionsTable({
     });
   }
   const isValidated = (t: MonthlyOccurrence) => validatedOverrides[t.id] ?? Boolean(t.validated);
-  async function handleToggleValidated(t: MonthlyOccurrence, next: boolean) {
-    if (t.origin !== "real") return;
-    setValidatedOverrides((prev) => ({ ...prev, [t.id]: next }));
-    const res = await setTransactionValidated(t.id, next);
-    if (!res.ok) {
-      setValidatedOverrides((prev) => ({ ...prev, [t.id]: !next }));
-    } else {
-      onChanged();
-    }
-  }
   const eligible = (t: MonthlyOccurrence) => t.origin === "real" || Boolean(t.recurrenceRuleId);
   const selectedOccurrences = transactions.filter((t) => selectedIds.has(t.id) && eligible(t));
   function toggleSelected(id: string) {
@@ -164,7 +157,7 @@ export function AnaliseTransactionsTable({
     }
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [transactions, peopleById, categoriesById, typesById]);
+  }, [transactions, peopleById, categoriesById, typesById, validatedOverrides]);
 
   const filtered = useMemo(() => {
     const minCents = range.min ? Math.round(Number(range.min) * 100) : null;
@@ -185,7 +178,7 @@ export function AnaliseTransactionsTable({
     const factor = sort.dir === "asc" ? 1 : -1;
     return [...rows].sort((a, b) => factor * compare(sort.key, a, b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [transactions, valueFilters, description, range, sort, peopleById, categoriesById, typesById]);
+  }, [transactions, valueFilters, description, range, sort, peopleById, categoriesById, typesById, validatedOverrides]);
 
   function compare(key: ColumnKey, a: MonthlyOccurrence, b: MonthlyOccurrence): number {
     switch (key) {
@@ -200,10 +193,9 @@ export function AnaliseTransactionsTable({
     }
   }
 
-  // Total de todos os registros filtrados (não só da página): entradas positivas, saídas negativas.
   const filteredTotalCents = useMemo(
-    () => filtered.reduce((sum, t) => sum + (t.direction === "income" ? t.amountCents : -t.amountCents), 0),
-    [filtered]
+    () => filtered.reduce((sum, t) => sum + (cardScope ? conferenceAmount(t) : -conferenceAmount(t)), 0),
+    [filtered, cardScope]
   );
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -450,7 +442,7 @@ export function AnaliseTransactionsTable({
                   {show("amount") && (
                   <td className="px-3 py-2 text-right font-medium tabular-nums">
                     <span className={t.direction === "income" ? "text-(--color-positive)" : "text-(--color-text-primary)"}>
-                      {formatCurrencyBRL(t.amountCents)}
+                      {cardScope && t.direction === "income" && "Reembolso · "}{formatCurrencyBRL(cardScope ? conferenceAmount(t) : t.amountCents)}
                     </span>
                   </td>
                   )}
@@ -469,7 +461,7 @@ export function AnaliseTransactionsTable({
                       <div className="inline-flex justify-center">
                         <Toggle
                           checked={isValidated(t)}
-                          onChange={(value) => void handleToggleValidated(t, value)}
+                          onChange={(value) => toggle(t.id, value)}
                           ariaLabel={`Validar ${t.description ?? "lançamento"}`}
                         />
                       </div>
